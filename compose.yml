@@ -1,0 +1,18 @@
+services:
+  backend:
+    image: golang:1.25
+    working_dir: /app
+    volumes:
+      - ./backend:/app
+    ports:
+      - "8100:8100"
+    command: go run main.go
+
+  frontend:
+    image: node:20
+    working_dir: /app
+    volumes:
+      - ./frontend:/app
+    ports:
+      - "3000:3000"
+    command: npm run dev

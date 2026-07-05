@@ -1,0 +1,34 @@
+version: '3.8'
+
+services:
+  backend:
+    container_name: otornado_backend_dev
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.dev
+    ports:
+      - "8100:8100"
+    volumes:
+      - ./backend:/app
+      - /app/tmp # Ignora pasta tmp para o Air
+    networks:
+      - otornado
+
+  frontend:
+    container_name: otornado_frontend_dev
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.dev
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    depends_on:
+      - backend
+    networks:
+      - otornado
+
+networks:
+  otornado:
+    external: true

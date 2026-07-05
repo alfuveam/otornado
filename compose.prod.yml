@@ -1,0 +1,26 @@
+version: '3.8'
+
+services:
+  backend:
+    container_name: otornado_backend_prod
+    image: ghcr.io/alfuveam/otornado_backend:latest
+    restart: always
+    ports:
+      - "8100:8100"
+    networks:
+      - otornado
+
+  frontend:
+    container_name: otornado_frontend_prod
+    image: ghcr.io/alfuveam/otornado_frontend:latest
+    restart: always
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+    networks:
+      - otornado
+
+networks:
+  otornado:
+    external: true
