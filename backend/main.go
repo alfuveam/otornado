@@ -3,45 +3,49 @@ package main
 import (
 	"log"
 
+	"otornado-backend/internal/auth"
+	"otornado-backend/internal/database"
+	"otornado-backend/internal/handlers"
+
 	"github.com/gofiber/fiber/v2"
 	"github.com/gofiber/fiber/v2/middleware/cors"
+	jwtware "github.com/gofiber/contrib/jwt"
+	"github.com/joho/godotenv"
 )
 
-type GenerateRequest struct {
-	Provider string `json:"provider"`
-	APIKey   string `json:"apiKey"`
-	Text     string `json:"text"`
-	Image    string `json:"image"` // base64
-}
-
 func main() {
+	// Carrega variáveis de ambiente (pode ignorar erro se rodar pelo docker e já existirem)
+	_ = godotenv.Load()
+
+	// Conecta ao banco de dados
+	database.Connect()
+
 	app := fiber.New()
 
 	app.Use(cors.New(cors.Config{
 		AllowOrigins: "*",
-		AllowHeaders: "Origin, Content-Type, Accept",
+		AllowHeaders: "Origin, Content-Type, Accept, Authorization",
 	}))
 
-	app.Post("/api/generate", func(c *fiber.Ctx) error {
-		var req GenerateRequest
-		if err := c.BodyParser(&req); err != nil {
-			return c.Status(400).JSON(fiber.Map{"error": "Invalid request body"})
-		}
+	// Auth Routes
+	app.Post("/api/auth/google/verify", handlers.AuthGoogleVerifyHandler)
 
-		// Aqui iremos implementar a chamada para o provedor selecionado (OpenAI, Gemini, etc)
-		// Para o escopo inicial, vamos mockar a resposta para estruturar o frontend.
-		
-		title := "Tornado F5 registrado na região Sul"
-		description := "Um evento meteorológico severo ocorreu com ventos superiores a 400 km/h, causando danos massivos. A análise visual confirma a presença de um vórtice robusto."
-		publishText := "Alerta Meteorológico: Um Tornado F5 foi confirmado hoje. Moradores devem buscar abrigo imediatamente. Danos estruturais significativos já foram reportados. " + req.Text
+	// Public Report Routes
+	app.Get("/api/reports/public", handlers.GetPublicReportsHandler)
 
-		return c.JSON(fiber.Map{
-			"title":       title,
-			"description": description,
-			"publishText": publishText,
-		})
+	// JWT Middleware for protected routes
+	jwtMiddleware := jwtware.New(jwtware.Config{
+		SigningKey: jwtware.SigningKey{Key: auth.JWTSecret},
 	})
 
-	log.Println("Server running on port 8100")
-	log.Fatal(app.Listen(":8100"))
+	// Protected Routes
+	app.Get("/api/auth/me", jwtMiddleware, handlers.AuthMeHandler)
+	app.Get("/api/reports/me", jwtMiddleware, handlers.GetMyReportsHandler)
+	app.Post("/api/generate", jwtMiddleware, handlers.GenerateReportHandler)
+	app.Post("/api/reports", jwtMiddleware, handlers.SaveReportHandler)
+	app.Put("/api/reports/:id", jwtMiddleware, handlers.UpdateReportHandler)
+	app.Delete("/api/reports/:id", jwtMiddleware, handlers.DeleteReportHandler)
+
+	log.Println("Server running on port 8101")
+	log.Fatal(app.Listen(":8101"))
 }

@@ -5,8 +5,12 @@ services:
     container_name: otornado_backend_prod
     image: ghcr.io/alfuveam/otornado_backend:latest
     restart: always
+    environment:
+      - DOMAIN=otornado.com
+      - API_URL=https://api.otornado.com/api
+      - FRONTEND_URL=https://otornado.com
     ports:
-      - "8100:8100"
+      - "8101:8101"
     networks:
       - otornado
 
@@ -14,6 +18,10 @@ services:
     container_name: otornado_frontend_prod
     image: ghcr.io/alfuveam/otornado_frontend:latest
     restart: always
+    environment:
+      - DOMAIN=otornado.com
+      - NUXT_PUBLIC_API_BASE_URL=https://api.otornado.com/api
+      - NUXT_PUBLIC_GOOGLE_CLIENT_ID=${NUXT_PUBLIC_GOOGLE_CLIENT_ID}
     ports:
       - "3000:3000"
     depends_on:

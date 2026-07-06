@@ -1,0 +1,78 @@
+package handlers
+
+import (
+	"encoding/json"
+	"net/http"
+
+	"otornado-backend/internal/auth"
+	"otornado-backend/internal/database"
+	"otornado-backend/internal/models"
+
+	"github.com/gofiber/fiber/v2"
+)
+
+type GoogleVerifyRequest struct {
+	Credential string `json:"credential"`
+}
+
+// AuthGoogleVerifyHandler receives the Google ID Token from the frontend and verifies it
+func AuthGoogleVerifyHandler(c *fiber.Ctx) error {
+	var req GoogleVerifyRequest
+	if err := c.BodyParser(&req); err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Invalid request"})
+	}
+
+	// Verify token with Google API directly to avoid extra libraries
+	resp, err := http.Get("https://oauth2.googleapis.com/tokeninfo?id_token=" + req.Credential)
+	if err != nil || resp.StatusCode != 200 {
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "Invalid Google token"})
+	}
+	defer resp.Body.Close()
+
+	var googleUser struct {
+		Sub   string `json:"sub"`
+		Email string `json:"email"`
+		Name  string `json:"name"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&googleUser); err != nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to parse Google response"})
+	}
+
+	// Check if user exists in DB
+	var user models.User
+	result := database.DB.Where("provider = ? AND provider_id = ?", "google", googleUser.Sub).First(&user)
+	
+	if result.Error != nil {
+		// User does not exist, create a new one
+		user = models.User{
+			Name:       googleUser.Name,
+			Email:      googleUser.Email,
+			Provider:   "google",
+			ProviderID: googleUser.Sub,
+			Role:       "user",
+		}
+		if err := database.DB.Create(&user).Error; err != nil {
+			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to create user"})
+		}
+	}
+
+	// Generate JWT
+	token, err := auth.GenerateJWT(user.ID)
+	if err != nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to generate token"})
+	}
+
+	return c.JSON(fiber.Map{"token": token, "user": user})
+}
+
+// AuthMeHandler returns the current authenticated user's details
+func AuthMeHandler(c *fiber.Ctx) error {
+	userID := auth.GetUserIDFromContext(c)
+
+	var user models.User
+	if err := database.DB.First(&user, "id = ?", userID).Error; err != nil {
+		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "User not found"})
+	}
+
+	return c.JSON(user)
+}

@@ -1,3 +1,8 @@
+ifneq (,$(wildcard ./.env))
+    include .env
+    export
+endif
+
 build:
 	@go build -o bin/backend main.go
 
@@ -15,20 +20,20 @@ db-create:
 		echo "Error: migration name is required. Use 'make db-create name_of_migration'"; \
 		exit 1; \
 	fi
-	@goose mysql -dir db/migrations create $(word 2, $(MAKECMDGOALS)) sql
+	@goose -dir db/migrations create $(word 2, $(MAKECMDGOALS)) sql
 
-# MySQL Goose format: "user:pass@tcp(host:port)/dbname"
+# PostgreSQL Goose format: "postgres://user:pass@host:port/dbname?sslmode=disable"
 db-up:
-	@goose -dir db/migrations mysql "$(DATABASE_USER):$(DATABASE_PASSWORD)@tcp($(DATABASE_HOST):$(DATABASE_PORT))/$(DATABASE_NAME)?parseTime=true" up
+	@goose -dir db/migrations postgres "postgres://$(DATABASE_USER):$(DATABASE_PASSWORD)@$(DATABASE_HOST):$(DATABASE_PORT)/$(DATABASE_NAME)?sslmode=disable" up
 
 db-down:
-	@goose -dir db/migrations mysql "$(DATABASE_USER):$(DATABASE_PASSWORD)@tcp($(DATABASE_HOST):$(DATABASE_PORT))/$(DATABASE_NAME)?parseTime=true" down
+	@goose -dir db/migrations postgres "postgres://$(DATABASE_USER):$(DATABASE_PASSWORD)@$(DATABASE_HOST):$(DATABASE_PORT)/$(DATABASE_NAME)?sslmode=disable" down
 
 db-redo:
-	@goose -dir db/migrations mysql "$(DATABASE_USER):$(DATABASE_PASSWORD)@tcp($(DATABASE_HOST):$(DATABASE_PORT))/$(DATABASE_NAME)?parseTime=true" redo
+	@goose -dir db/migrations postgres "postgres://$(DATABASE_USER):$(DATABASE_PASSWORD)@$(DATABASE_HOST):$(DATABASE_PORT)/$(DATABASE_NAME)?sslmode=disable" redo
 
 db-status:
-	@goose -dir db/migrations mysql "$(DATABASE_USER):$(DATABASE_PASSWORD)@tcp($(DATABASE_HOST):$(DATABASE_PORT))/$(DATABASE_NAME)?parseTime=true" status
+	@goose -dir db/migrations postgres "postgres://$(DATABASE_USER):$(DATABASE_PASSWORD)@$(DATABASE_HOST):$(DATABASE_PORT)/$(DATABASE_NAME)?sslmode=disable" status
 
 # Dummy catch-all rule to allow extra arguments for db-create
 %:

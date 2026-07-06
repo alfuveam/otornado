@@ -1,16 +1,51 @@
 version: '3.8'
 
 services:
+  db:
+    image: postgres:15-alpine
+    container_name: otornado_db_dev
+    restart: always
+    environment:
+      POSTGRES_USER: ${DATABASE_USER:-postgres}
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:-postgres}
+      POSTGRES_DB: ${DATABASE_NAME:-otornado}
+    ports:
+      - "5432:5432"
+    volumes:
+      - otornado_db_data:/var/lib/postgresql/data
+    networks:
+      - otornado
+
+  pgadmin:
+    image: dpage/pgadmin4
+    container_name: otornado_pgadmin_dev
+    restart: always
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_EMAIL:-admin@admin.com}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD:-admin}
+    ports:
+      - "5050:80"
+    depends_on:
+      - db
+    networks:
+      - otornado
+
   backend:
     container_name: otornado_backend_dev
     build:
       context: ./backend
       dockerfile: Dockerfile.dev
+    environment:
+      - DOMAIN=otornado.test
+      - API_URL=http://api.otornado.test/api
+      - FRONTEND_URL=http://otornado.test
     ports:
-      - "8100:8100"
+      - "8101:8101"
     volumes:
       - ./backend:/app
       - /app/tmp # Ignora pasta tmp para o Air
+    depends_on:
+      - db
     networks:
       - otornado
 
@@ -19,6 +54,10 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile.dev
+    environment:
+      - DOMAIN=otornado.test
+      - NUXT_PUBLIC_API_BASE_URL=http://api.otornado.test/api
+      - NUXT_PUBLIC_GOOGLE_CLIENT_ID=${NUXT_PUBLIC_GOOGLE_CLIENT_ID}
     ports:
       - "3000:3000"
     volumes:
@@ -32,3 +71,6 @@ services:
 networks:
   otornado:
     external: true
+
+volumes:
+  otornado_db_data:

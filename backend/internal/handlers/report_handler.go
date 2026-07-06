@@ -1,0 +1,178 @@
+package handlers
+
+import (
+	"context"
+	"otornado-backend/internal/auth"
+	"otornado-backend/internal/database"
+	"otornado-backend/internal/models"
+	"otornado-backend/internal/services/ai"
+
+	"github.com/gofiber/fiber/v2"
+	"gorm.io/gorm"
+)
+
+func GenerateReportHandler(c *fiber.Ctx) error {
+	var req models.GenerateRequest
+	if err := c.BodyParser(&req); err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Invalid request body"})
+	}
+
+	var provider ai.Provider
+
+	switch req.Provider {
+	case "gemini":
+		provider = ai.NewGeminiProvider()
+	case "openai":
+		provider = ai.NewOpenAIProvider()
+	case "anthropic":
+		provider = ai.NewAnthropicProvider()
+	default:
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Unsupported provider"})
+	}
+
+	resp, err := provider.GenerateReport(context.Background(), req.APIKey, req.Text, req.Image)
+	if err != nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
+	}
+
+	return c.JSON(resp)
+}
+
+func SaveReportHandler(c *fiber.Ctx) error {
+	var req models.Report
+	if err := c.BodyParser(&req); err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Invalid request body"})
+	}
+
+	// Set author from context
+	userID := auth.GetUserIDFromContext(c)
+	req.CreatedByID = userID
+
+	if err := database.DB.Create(&req).Error; err != nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to save report"})
+	}
+
+	return c.JSON(req)
+}
+
+func GetPublicReportsHandler(c *fiber.Ctx) error {
+	var reports []models.Report
+	if err := database.DB.Preload("CreatedBy").Preload("Pages", func(db *gorm.DB) *gorm.DB {
+		return db.Order("page_order ASC")
+	}).Where("is_public = ?", true).Order("created_at desc").Find(&reports).Error; err != nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to fetch reports"})
+	}
+
+	return c.JSON(reports)
+}
+
+func GetMyReportsHandler(c *fiber.Ctx) error {
+	userID := auth.GetUserIDFromContext(c)
+
+	var reports []models.Report
+	
+	// Fetch reports created by user OR where user is in editors
+	// GORM raw query for many2many lookup
+	if err := database.DB.Preload("CreatedBy").Preload("Pages", func(db *gorm.DB) *gorm.DB {
+		return db.Order("page_order ASC")
+	}).
+		Joins("LEFT JOIN report_editors re ON re.report_id = reports.id").
+		Where("reports.created_by_id = ? OR re.user_id = ?", userID, userID).
+		Group("reports.id").
+		Order("reports.created_at desc").
+		Find(&reports).Error; err != nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to fetch reports"})
+	}
+
+	return c.JSON(reports)
+}
+
+func UpdateReportHandler(c *fiber.Ctx) error {
+	userID := auth.GetUserIDFromContext(c)
+	reportID := c.Params("id")
+
+	var report models.Report
+	if err := database.DB.First(&report, "id = ?", reportID).Error; err != nil {
+		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "Report not found"})
+	}
+
+	// Check if user is the creator (or editor)
+	if report.CreatedByID != userID {
+		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "Not allowed to edit this report"})
+	}
+
+	var req models.Report
+	if err := c.BodyParser(&req); err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Invalid request body"})
+	}
+
+	// Update fields
+	if req.Title != "" {
+		report.Title = req.Title
+	}
+	if req.Description != "" {
+		report.Description = req.Description
+	}
+	if req.PublishText != "" {
+		report.PublishText = req.PublishText
+	}
+	// isPublic is boolean, we should just update it as parsed
+	report.IsPublic = req.IsPublic
+
+	if err := database.DB.Save(&report).Error; err != nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to update report"})
+	}
+
+	// Update Pages if provided
+	if req.Pages != nil {
+		var keepIDs []string
+		for _, p := range req.Pages {
+			if p.ID != "" {
+				keepIDs = append(keepIDs, p.ID)
+			}
+		}
+
+		if len(keepIDs) > 0 {
+			database.DB.Where("report_id = ? AND id NOT IN ?", report.ID, keepIDs).Delete(&models.ReportPage{})
+		} else {
+			database.DB.Where("report_id = ?", report.ID).Delete(&models.ReportPage{})
+		}
+
+		for i := range req.Pages {
+			req.Pages[i].ReportID = report.ID
+			req.Pages[i].PageOrder = i
+			if req.Pages[i].ID == "" {
+				database.DB.Create(&req.Pages[i])
+			} else {
+				database.DB.Save(&req.Pages[i])
+			}
+		}
+	}
+
+	// Reload the report with pages so the response includes generated UUIDs
+	database.DB.Preload("Pages", func(db *gorm.DB) *gorm.DB {
+		return db.Order("page_order ASC")
+	}).First(&report, "id = ?", report.ID)
+
+	return c.JSON(report)
+}
+
+func DeleteReportHandler(c *fiber.Ctx) error {
+	userID := auth.GetUserIDFromContext(c)
+	reportID := c.Params("id")
+
+	var report models.Report
+	if err := database.DB.First(&report, "id = ?", reportID).Error; err != nil {
+		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "Report not found"})
+	}
+
+	if report.CreatedByID != userID {
+		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "Not allowed to delete this report"})
+	}
+
+	if err := database.DB.Delete(&report).Error; err != nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to delete report"})
+	}
+
+	return c.SendStatus(fiber.StatusNoContent)
+}
