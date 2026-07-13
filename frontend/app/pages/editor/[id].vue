@@ -185,6 +185,15 @@ onMounted(() => {
   }
 })
 
+// Auto-gerar o PDF inicial quando o relatório terminar de carregar e a biblioteca estiver pronta
+watch([html2pdfReady, pending], ([isReady, isPending]) => {
+  if (isReady && !isPending && !isNew && report.value.id && !pdfDataUrl.value) {
+    setTimeout(() => {
+      generatePDF()
+    }, 500)
+  }
+})
+
 const fetchReport = async () => {
   pending.value = true
   try {
@@ -319,10 +328,50 @@ const generatePDF = async () => {
       container.appendChild(pageDiv)
     }
 
-    // Do NOT attach/position the container off-screen: html2pdf deep-clones
-    // the element (inline styles included) into its own hidden overlay, so a
-    // left:-9999px inline style pushes the clone out of the captured area
-    // and produces a blank PDF. Hand over the detached element instead.
+    // Fix: attach container off-screen temporarily so html2canvas can load images properly
+    container.style.position = 'absolute'
+    container.style.top = '0'
+    container.style.left = '0'
+    container.style.zIndex = '-9999'
+    // Do not use opacity 0, as html2canvas might not load it or might capture it empty.
+    document.body.appendChild(container)
+
+    // Processar imagens para evitar problemas de CORS no html2canvas
+    const images = container.querySelectorAll('img')
+    images.forEach(img => {
+      if (img.src && img.src.startsWith('http') && !img.src.includes('/api/proxy') && !img.src.includes(window.location.origin)) {
+        img.crossOrigin = 'anonymous'
+        img.src = '/api/proxy?url=' + encodeURIComponent(img.src)
+      }
+    })
+
+    // Limpar imagens vazias ou inválidas antes do html2canvas para evitar travamentos
+    images.forEach(img => {
+      if (!img.getAttribute('src') || img.getAttribute('src').trim() === '') {
+        img.parentNode.removeChild(img) // Remove a imagem quebrada
+      }
+    })
+
+    // Recoletar imagens válidas
+    const validImages = container.querySelectorAll('img')
+
+    // Aguardar o carregamento com limite de tempo (timeout de 3 segundos)
+    await Promise.all(Array.from(validImages).map(img => {
+      if (img.complete) return Promise.resolve()
+      return new Promise(resolve => {
+        const timeout = setTimeout(resolve, 3000)
+        img.onload = () => { clearTimeout(timeout); resolve() }
+        img.onerror = () => { clearTimeout(timeout); resolve() }
+      })
+    }))
+
+    // REMOVE from body and clear styles BEFORE handing to html2pdf
+    document.body.removeChild(container)
+    container.style.position = ''
+    container.style.top = ''
+    container.style.left = ''
+    container.style.zIndex = ''
+
     const opt = {
       margin:       0,
       filename:     `${report.value.title || 'boletim'}.pdf`,
@@ -411,5 +460,12 @@ const generateIA = async () => {
 .pdf-compiled-container em {
   color: #000000 !important;
   background-color: transparent !important;
+}
+
+.pdf-compiled-container img,
+.pdf-page-div img {
+  max-width: 100% !important;
+  max-height: 250mm !important;
+  object-fit: contain !important;
 }
 </style>

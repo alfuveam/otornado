@@ -4,11 +4,11 @@
     <header class="bg-[#003366] text-white shadow-md">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row justify-between items-center gap-4">
         <div class="flex items-center gap-3">
-          <div class="w-12 h-12 bg-white rounded-full flex items-center justify-center text-[#003366] font-bold text-xl border-2 border-yellow-500 shadow-sm cursor-pointer" @click="router.push('/')">
-            N
+          <div class="w-12 h-12 bg-white rounded-full flex items-center justify-center text-[#003366] font-bold text-xl border-2 border-yellow-500 shadow-sm cursor-pointer overflow-hidden p-1" @click="router.push('/')">
+            <img src="~/assets/logo.png" alt="Logo" class="w-full h-full object-contain" />
           </div>
           <div class="text-center sm:text-left">
-            <h1 class="text-xl sm:text-2xl font-bold uppercase tracking-wider leading-tight cursor-pointer" @click="router.push('/')">Meteorologia & Alertas</h1>
+            <h1 class="text-xl sm:text-2xl font-bold uppercase tracking-wider leading-tight cursor-pointer" @click="router.push('/')">O tornado</h1>
             <p class="text-xs sm:text-sm text-blue-200">Sistema de Análise de Tempo Severo</p>
           </div>
         </div>
@@ -40,7 +40,7 @@
 
     <!-- Footer -->
     <footer class="bg-[#002244] text-blue-200 py-6 text-center text-xs mt-auto">
-      <p>&copy; 2026 Sistema de Relatórios Tornado. Uso estritamente acadêmico.</p>
+      <p>&copy; 2026 O tornado. Uso estritamente acadêmico.</p>
     </footer>
   </div>
 </template>

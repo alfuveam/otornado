@@ -1,6 +1,15 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
+  app: {
+    head: {
+      title: 'O tornado',
+      meta: [
+        { name: 'description', content: 'O tornado' }
+      ]
+    }
+  },
   srcDir: 'app/',
+  serverDir: 'server/',
   devtools: { enabled: false },
   runtimeConfig: {
     public: {

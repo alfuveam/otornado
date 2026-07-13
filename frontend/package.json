@@ -1,5 +1,6 @@
 {
   "name": "otornado-frontend",
+  "description": "O tornado",
   "private": true,
   "type": "module",
   "scripts": {

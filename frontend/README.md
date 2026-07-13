@@ -1,6 +1,7 @@
-# Nuxt Minimal Starter
+# O tornado
 
-Look at the [Nuxt documentation](https://nuxt.com/docs/getting-started/introduction) to learn more.
+O tornado
+
 
 ## Setup
 
