@@ -1,30 +1,33 @@
 <template>
   <div class="h-screen flex flex-col bg-gray-100 overflow-hidden">
     <!-- Header -->
-    <header class="bg-[#003366] text-white px-4 py-3 flex justify-between items-center shrink-0">
-      <div class="flex items-center gap-4">
-        <NuxtLink to="/dashboard" class="text-gray-300 hover:text-white flex items-center gap-1 font-bold text-sm">
+    <header class="bg-[#003366] text-white px-4 py-3 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 shrink-0">
+      <div class="flex items-center gap-2 sm:gap-4 flex-wrap w-full sm:w-auto">
+        <NuxtLink to="/dashboard" class="text-gray-300 hover:text-white flex items-center gap-1 font-bold text-sm shrink-0">
           &larr; Voltar
         </NuxtLink>
-        <div class="h-6 w-px bg-blue-800"></div>
+        <div class="h-6 w-px bg-blue-800 hidden sm:block"></div>
         <input 
           v-model="report.title" 
           placeholder="Título do Boletim" 
-          class="bg-transparent border-none text-lg font-bold placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-blue-500 px-2 w-96"
+          class="bg-transparent border-none text-base sm:text-lg font-bold placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-blue-500 px-2 w-full sm:w-80 md:w-96"
         />
-        <span v-if="saving" class="text-xs text-blue-300 animate-pulse">Salvando...</span>
-        <span v-else class="text-xs text-blue-300">Salvo (Auto-save)</span>
+        <div class="flex items-center gap-2 mt-2 sm:mt-0 w-full sm:w-auto justify-end">
+          <span v-if="saving" class="text-xs text-blue-300 animate-pulse">Salvando...</span>
+          <span v-else class="text-xs text-blue-300">Salvo (Auto-save)</span>
+        </div>
       </div>
-      <div class="flex items-center gap-3">
-        <button @click="generatePDF" :disabled="compiling" class="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded text-sm font-bold uppercase transition-colors shadow-sm flex items-center gap-2">
+      <div class="flex items-center gap-2 sm:gap-3 w-full sm:w-auto justify-end">
+        <button @click="generatePDF" :disabled="compiling" class="bg-green-600 hover:bg-green-700 text-white px-3 sm:px-4 py-2 rounded text-xs sm:text-sm font-bold uppercase transition-colors shadow-sm flex items-center gap-2 w-full sm:w-auto justify-center">
           <svg v-if="compiling" class="animate-spin h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
           <svg v-else class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
           </svg>
-          {{ compiling ? 'Compilando...' : 'Compilar PDF' }}
+          <span class="hidden sm:inline">{{ compiling ? 'Compilando...' : 'Compilar PDF' }}</span>
+          <span class="sm:hidden">PDF</span>
         </button>
-        <button @click="forceSave" class="bg-blue-600 hover:bg-blue-700 px-4 py-2 rounded text-sm font-bold uppercase">
-          Salvar Agora
+        <button @click="forceSave" class="bg-blue-600 hover:bg-blue-700 px-3 sm:px-4 py-2 rounded text-xs sm:text-sm font-bold uppercase w-full sm:w-auto justify-center">
+          Salvar
         </button>
       </div>
     </header>
@@ -34,10 +37,10 @@
     </div>
 
     <!-- Main Workspace -->
-    <div v-else class="flex-1 flex overflow-hidden">
+    <div v-else class="flex-1 flex flex-col md:flex-row overflow-y-auto md:overflow-hidden">
       
       <!-- Left Sidebar (Pages) -->
-      <aside class="w-64 bg-white border-r border-gray-200 flex flex-col shrink-0">
+      <aside class="w-full md:w-64 bg-white border-b md:border-b-0 md:border-r border-gray-200 flex flex-col shrink-0 min-h-[150px] md:min-h-0">
         <div class="p-3 border-b border-gray-200 flex justify-between items-center bg-gray-50">
           <h3 class="font-bold text-gray-700 text-sm uppercase">Páginas</h3>
           <button @click="addPage" class="text-[#003366] hover:bg-gray-200 p-1 rounded" title="Nova Página">
@@ -64,7 +67,7 @@
       </aside>
 
       <!-- Middle (Editor) -->
-      <main class="flex-1 flex flex-col min-w-[400px] border-r border-gray-200 bg-white shadow-inner relative">
+      <main class="flex-1 flex flex-col min-w-0 md:min-w-[400px] border-b md:border-b-0 md:border-r border-gray-200 bg-white shadow-inner relative min-h-[500px] md:min-h-0">
         <div v-if="report.pages.length === 0" class="flex-1 flex items-center justify-center text-gray-400">
           Crie uma página na barra lateral para começar a editar.
         </div>
@@ -82,7 +85,7 @@
       </main>
 
       <!-- Right (PDF Preview) -->
-      <aside class="flex-1 min-w-[400px] bg-gray-50 flex flex-col">
+      <aside class="w-full md:w-[400px] lg:flex-1 bg-gray-50 flex flex-col min-h-[500px] md:min-h-0">
         <div class="p-3 border-b border-gray-200 bg-gray-100 flex justify-between items-center shrink-0">
           <h3 class="font-bold text-gray-700 text-sm uppercase">Pré-visualização do Documento</h3>
           
