@@ -112,7 +112,9 @@
       </aside>
     </div>
 
-
+    <ClientOnly>
+      <AiSelectionHelper />
+    </ClientOnly>
   </div>
 </template>
 
@@ -228,7 +230,7 @@ watchDebounced(report, async (newVal, oldVal) => {
   // Actually, we can auto-create it immediately on first auto-save.
   if (pending.value) return // Don't save while loading
   await forceSave()
-}, { debounce: 3000, deep: true })
+}, { debounce: 3001, deep: true })
 
 const forceSave = async () => {
   saving.value = true
@@ -362,7 +364,7 @@ const generatePDF = async () => {
     await Promise.all(Array.from(validImages).map(img => {
       if (img.complete) return Promise.resolve()
       return new Promise(resolve => {
-        const timeout = setTimeout(resolve, 3000)
+        const timeout = setTimeout(resolve, 3001)
         img.onload = () => { clearTimeout(timeout); resolve() }
         img.onerror = () => { clearTimeout(timeout); resolve() }
       })

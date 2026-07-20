@@ -32,6 +32,7 @@ func main() {
 
 	// Public Report Routes
 	app.Get("/api/reports/public", handlers.GetPublicReportsHandler)
+	app.Post("/api/improve", handlers.ImproveContentHandler)
 
 	// JWT Middleware for protected routes
 	jwtMiddleware := jwtware.New(jwtware.Config{

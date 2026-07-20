@@ -1,0 +1,194 @@
+package handlers
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+
+	"github.com/gofiber/fiber/v2"
+)
+
+type ImproveRequest struct {
+	Provider string `json:"provider"`
+	APIKey   string `json:"apiKey"`
+	Text     string `json:"text"`
+	Prompt   string `json:"prompt"`
+}
+
+type ImproveResponse struct {
+	Result string `json:"result"`
+}
+
+func ImproveContentHandler(c *fiber.Ctx) error {
+	var req ImproveRequest
+	if err := c.BodyParser(&req); err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Invalid request body"})
+	}
+
+	if req.APIKey == "" {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "API Key is required"})
+	}
+	if req.Text == "" {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Text to improve is required"})
+	}
+
+	systemPrompt := "You are a helpful AI assistant. Your task is to process the following text according to the user's prompt. Do NOT wrap the result in JSON or markdown code blocks unless requested. Just return the processed text."
+	userContent := fmt.Sprintf("User Prompt: %s\n\nText to process:\n%s", req.Prompt, req.Text)
+
+	var result string
+	var err error
+
+	switch req.Provider {
+	case "gemini", "":
+		result, err = improveWithGemini(req.APIKey, systemPrompt, userContent)
+	case "openai":
+		result, err = improveWithOpenAI(req.APIKey, systemPrompt, userContent)
+	case "anthropic":
+		result, err = improveWithAnthropic(req.APIKey, systemPrompt, userContent)
+	default:
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Unsupported provider"})
+	}
+
+	if err != nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
+	}
+
+	return c.JSON(ImproveResponse{Result: result})
+}
+
+func improveWithGemini(apiKey, systemPrompt, userContent string) (string, error) {
+	url := fmt.Sprintf("https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-pro:generateContent?key=%s", apiKey)
+
+	reqBody := map[string]interface{}{
+		"contents": []map[string]interface{}{
+			{
+				"parts": []map[string]interface{}{
+					{"text": systemPrompt + "\n\n" + userContent},
+				},
+			},
+		},
+	}
+
+	jsonData, _ := json.Marshal(reqBody)
+	resp, err := http.Post(url, "application/json", bytes.NewBuffer(jsonData))
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(resp.Body)
+		return "", fmt.Errorf("gemini api error: %s", string(body))
+	}
+
+	var res struct {
+		Candidates []struct {
+			Content struct {
+				Parts []struct {
+					Text string `json:"text"`
+				} `json:"parts"`
+			} `json:"content"`
+		} `json:"candidates"`
+	}
+
+	if err := json.NewDecoder(resp.Body).Decode(&res); err != nil {
+		return "", err
+	}
+
+	if len(res.Candidates) > 0 && len(res.Candidates[0].Content.Parts) > 0 {
+		return res.Candidates[0].Content.Parts[0].Text, nil
+	}
+	return "", fmt.Errorf("empty response from gemini")
+}
+
+func improveWithOpenAI(apiKey, systemPrompt, userContent string) (string, error) {
+	url := "https://api.openai.com/v1/chat/completions"
+
+	reqBody := map[string]interface{}{
+		"model": "gpt-4o",
+		"messages": []map[string]interface{}{
+			{"role": "system", "content": systemPrompt},
+			{"role": "user", "content": userContent},
+		},
+	}
+
+	jsonData, _ := json.Marshal(reqBody)
+	req, _ := http.NewRequest("POST", url, bytes.NewBuffer(jsonData))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+apiKey)
+
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(resp.Body)
+		return "", fmt.Errorf("openai api error: %s", string(body))
+	}
+
+	var res struct {
+		Choices []struct {
+			Message struct {
+				Content string `json:"content"`
+			} `json:"message"`
+		} `json:"choices"`
+	}
+
+	if err := json.NewDecoder(resp.Body).Decode(&res); err != nil {
+		return "", err
+	}
+
+	if len(res.Choices) > 0 {
+		return res.Choices[0].Message.Content, nil
+	}
+	return "", fmt.Errorf("empty response from openai")
+}
+
+func improveWithAnthropic(apiKey, systemPrompt, userContent string) (string, error) {
+	url := "https://api.anthropic.com/v1/messages"
+
+	reqBody := map[string]interface{}{
+		"model":      "claude-3-opus-20240229",
+		"max_tokens": 1024,
+		"system":     systemPrompt,
+		"messages": []map[string]interface{}{
+			{"role": "user", "content": userContent},
+		},
+	}
+
+	jsonData, _ := json.Marshal(reqBody)
+	req, _ := http.NewRequest("POST", url, bytes.NewBuffer(jsonData))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("x-api-key", apiKey)
+	req.Header.Set("anthropic-version", "2023-06-01")
+
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(resp.Body)
+		return "", fmt.Errorf("anthropic api error: %s", string(body))
+	}
+
+	var res struct {
+		Content []struct {
+			Text string `json:"text"`
+		} `json:"content"`
+	}
+
+	if err := json.NewDecoder(resp.Body).Decode(&res); err != nil {
+		return "", err
+	}
+
+	if len(res.Content) > 0 {
+		return res.Content[0].Text, nil
+	}
+	return "", fmt.Errorf("empty response from anthropic")
+}

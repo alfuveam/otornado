@@ -36,9 +36,9 @@ services:
       context: ./backend
       dockerfile: Dockerfile.dev
     environment:
-      - DOMAIN=otornado.test
-      - API_URL=http://api.otornado.test/api
-      - FRONTEND_URL=http://otornado.test
+      - DOMAIN=otornado.com.br
+      - API_URL=https://api.otornado.com.br/api
+      - FRONTEND_URL=https://otornado.com.br
     ports:
       - "8101:8101"
     volumes:
@@ -55,11 +55,12 @@ services:
       context: ./frontend
       dockerfile: Dockerfile.dev
     environment:
-      - DOMAIN=otornado.test
-      - NUXT_PUBLIC_API_BASE_URL=http://api.otornado.test/api
+      - DOMAIN=otornado.com.br
+      - NUXT_PUBLIC_API_BASE_URL=https://api.otornado.com.br/api
       - NUXT_PUBLIC_GOOGLE_CLIENT_ID=${NUXT_PUBLIC_GOOGLE_CLIENT_ID}
+      - NUXT_PORT=3001
     ports:
-      - "3000:3000"
+      - "3001:3001"
     volumes:
       - ./frontend:/app
       - /app/node_modules

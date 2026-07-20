@@ -49,9 +49,9 @@
 import { ref, onMounted } from 'vue'
 
 const config = useRuntimeConfig()
-const apiBase = config.public.apiBaseUrl
+const baseURL = import.meta.server ? (config.apiBaseUrl || config.public.apiBaseUrl) : config.public.apiBaseUrl
 
-const { data: reports, pending, error } = useFetch(`${apiBase}/reports/public`)
+const { data: reports, pending, error } = await useFetch('/reports/public', { baseURL })
 
 const generatingPDF = ref(false)
 
@@ -140,7 +140,7 @@ const openFullPdfTab = async (report) => {
     await Promise.all(Array.from(validImages).map(img => {
       if (img.complete) return Promise.resolve()
       return new Promise(resolve => {
-        const timeout = setTimeout(resolve, 3000)
+        const timeout = setTimeout(resolve, 3001)
         img.onload = () => { clearTimeout(timeout); resolve() }
         img.onerror = () => { clearTimeout(timeout); resolve() }
       })
