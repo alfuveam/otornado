@@ -59,7 +59,7 @@ func ImproveContentHandler(c *fiber.Ctx) error {
 }
 
 func improveWithGemini(apiKey, systemPrompt, userContent string) (string, error) {
-	url := fmt.Sprintf("https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-pro:generateContent?key=%s", apiKey)
+	url := fmt.Sprintf("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key=%s", apiKey)
 
 	reqBody := map[string]interface{}{
 		"contents": []map[string]interface{}{

@@ -15,7 +15,10 @@
     <div v-if="isModalOpen" class="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50">
       <div class="bg-white rounded-lg shadow-xl w-full max-w-lg mx-4 flex flex-col max-h-[90vh]">
         <div class="flex justify-between items-center p-4 border-b">
-          <h3 class="text-lg font-bold text-[#003366]">Melhorar Seleção com IA</h3>
+          <div class="flex items-center gap-2">
+            <h3 class="text-lg font-bold text-[#003366]">Melhorar Seleção com IA</h3>
+            <span v-if="currentProvider" class="bg-gray-100 text-gray-600 text-xs px-2 py-0.5 rounded border border-gray-200 uppercase font-bold tracking-wider">{{ currentProvider }}</span>
+          </div>
           <button @click="closeModal" class="text-gray-500 hover:text-gray-700">
             <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
           </button>
@@ -31,16 +34,26 @@
           
           <div class="mb-4">
             <label class="block text-sm font-medium text-gray-700 mb-1">O que deseja fazer?</label>
-            <input v-model="prompt" type="text" class="w-full border rounded p-2 text-sm" placeholder="Ex: Corrigir gramática, resumir, traduzir..." @keyup.enter="improveContent" />
+            <input v-model="prompt" type="text" class="w-full border rounded p-2 text-sm text-gray-900 bg-white" placeholder="Ex: Corrigir gramática, resumir, traduzir..." @keyup.enter="improveContent" />
           </div>
           
-          <div v-if="improvedText" class="mt-4">
-            <label class="block text-sm font-medium text-gray-700 mb-1">Resultado</label>
-            <div class="p-3 bg-blue-50 border border-blue-200 rounded text-sm text-gray-800 relative whitespace-pre-wrap">
+          <div v-if="improvedText" class="mt-4 flex flex-col">
+            <div class="flex justify-between items-end mb-1">
+              <label class="block text-sm font-medium text-gray-700">Resultado</label>
+              <div class="flex gap-2">
+                <button @click="improveContent" :disabled="isGenerating" class="text-indigo-600 hover:text-indigo-800 text-xs font-bold px-2 py-1 bg-gray-100 rounded border border-gray-200 shadow-sm disabled:opacity-50" title="Gerar Novamente">
+                  ↻ Gerar
+                </button>
+                <button @click="replaceText" class="text-green-700 hover:text-green-900 text-xs font-bold px-2 py-1 bg-gray-100 rounded border border-gray-200 shadow-sm">
+                  Substituir
+                </button>
+                <button @click="copyToClipboard" class="text-blue-700 hover:text-blue-900 text-xs font-bold px-2 py-1 bg-gray-100 rounded border border-gray-200 shadow-sm">
+                  Copiar
+                </button>
+              </div>
+            </div>
+            <div class="p-3 bg-blue-50 border border-blue-200 rounded text-sm text-gray-800 whitespace-pre-wrap max-h-48 overflow-y-auto">
                {{ improvedText }}
-               <button @click="copyToClipboard" class="absolute top-2 right-2 text-blue-600 hover:text-blue-800 text-xs font-bold bg-white px-2 py-1 rounded shadow-sm">
-                 Copiar
-               </button>
             </div>
           </div>
         </div>
@@ -67,6 +80,8 @@ const selectedText = ref('')
 const improvedText = ref('')
 const prompt = ref('')
 const isGenerating = ref(false)
+const savedRange = ref(null)
+const currentProvider = ref('')
 
 const config = useRuntimeConfig()
 const baseURL = import.meta.server ? (config.apiBaseUrl || config.public.apiBaseUrl) : config.public.apiBaseUrl
@@ -86,6 +101,7 @@ const handleSelection = () => {
     if (text.length > 0) {
       try {
         const range = selection.getRangeAt(0)
+        savedRange.value = range.cloneRange()
         const rect = range.getBoundingClientRect()
         
         // Ignore if rectangle has no size
@@ -134,11 +150,18 @@ const openModal = () => {
   showButton.value = false
   improvedText.value = ''
   prompt.value = ''
+  
+  const p = localStorage.getItem('tornado-provider') || 'gemini'
+  if (p === 'gemini') currentProvider.value = 'Gemini'
+  else if (p === 'openai') currentProvider.value = 'OpenAI'
+  else if (p === 'anthropic') currentProvider.value = 'Claude'
+  else currentProvider.value = p
 }
 
 const closeModal = () => {
   isModalOpen.value = false
   improvedText.value = ''
+  savedRange.value = null
   window.getSelection()?.removeAllRanges()
 }
 
@@ -149,8 +172,8 @@ const improveContent = async () => {
   improvedText.value = ''
   
   try {
-    const provider = localStorage.getItem('ai_provider') || 'gemini'
-    const apiKey = localStorage.getItem('ai_api_key') || ''
+    const provider = localStorage.getItem('tornado-provider') || 'gemini'
+    const apiKey = localStorage.getItem('tornado-apikey') || ''
     
     if (!apiKey) {
       improvedText.value = 'Chave de API (API Key) não configurada. Verifique as configurações.'
@@ -180,5 +203,15 @@ const improveContent = async () => {
 
 const copyToClipboard = () => {
   navigator.clipboard.writeText(improvedText.value)
+}
+
+const replaceText = () => {
+  if (savedRange.value && improvedText.value) {
+    const sel = window.getSelection()
+    sel.removeAllRanges()
+    sel.addRange(savedRange.value)
+    document.execCommand('insertText', false, improvedText.value)
+    closeModal()
+  }
 }
 </script>

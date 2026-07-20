@@ -17,7 +17,7 @@ func NewGeminiProvider() *GeminiProvider {
 }
 
 func (p *GeminiProvider) GenerateReport(ctx context.Context, apiKey string, text string, imageBase64 string) (*models.GenerateResponse, error) {
-	url := fmt.Sprintf("https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-pro:generateContent?key=%s", apiKey)
+	url := fmt.Sprintf("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key=%s", apiKey)
 
 	systemPrompt := `You are an expert meteorologist. Analyze the provided text and image (if any) about a tornado or severe weather event.
 Return a JSON object with the following keys:
