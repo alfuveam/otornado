@@ -80,18 +80,27 @@
             </button>
           </div>
           <!-- The editor component. We pass the v-model for the current page -->
-          <RichEditor v-model="report.pages[selectedPageIndex].content" class="flex-1 h-full" />
+          <RichEditor v-model="report.pages[selectedPageIndex].content" :paper-size="selectedPaperSize" class="flex-1 h-full" />
         </div>
       </main>
 
       <!-- Right (PDF Preview) -->
       <aside class="w-full md:w-[400px] lg:flex-1 bg-gray-50 flex flex-col min-h-[500px] md:min-h-0">
-        <div class="p-3 border-b border-gray-200 bg-gray-100 flex justify-between items-center shrink-0">
+        <div class="p-3 border-b border-gray-200 bg-gray-100 flex justify-between items-center shrink-0 flex-wrap gap-2">
           <h3 class="font-bold text-gray-700 text-sm uppercase">Pré-visualização do Documento</h3>
           
-          <div class="flex items-center gap-2">
-            <input type="checkbox" id="isPublic" v-model="report.isPublic" class="w-4 h-4 text-[#003366] rounded border-gray-300">
-            <label for="isPublic" class="text-xs font-bold text-gray-700 uppercase">Tornar Público</label>
+          <div class="flex items-center gap-3">
+            <select v-model="selectedPaperSize" class="text-xs border-gray-300 rounded text-gray-700 px-2 py-1 bg-white focus:outline-none focus:ring-1 focus:ring-blue-500">
+              <option value="a4">A4</option>
+              <option value="a5">A5</option>
+              <option value="letter">Carta (Letter)</option>
+              <option value="legal">Ofício (Legal)</option>
+            </select>
+
+            <div class="flex items-center gap-2">
+              <input type="checkbox" id="isPublic" v-model="report.isPublic" class="w-4 h-4 text-[#003366] rounded border-gray-300">
+              <label for="isPublic" class="text-xs font-bold text-gray-700 uppercase">Tornar Público</label>
+            </div>
           </div>
         </div>
         
@@ -150,6 +159,7 @@ const pdfDataUrl = ref(null)
 
 const selectedPageIndex = ref(0)
 const loadingIA = ref(false)
+const selectedPaperSize = ref('a4')
 
 const report = ref({
   id: null,
@@ -303,12 +313,24 @@ const generatePDF = async () => {
   }
   compiling.value = true
   
+  let container = null
   try {
-    // Build HTML in memory
-    const container = document.createElement('div')
+    // ---- WYSIWYG: copiar estilos computados reais do editor ----
+    // Em vez de adivinhar fontes/tamanhos, lemos os estilos que o navegador
+    // realmente aplicou no .ProseMirror. Isso garante paridade visual perfeita.
+    const editorEl = document.querySelector('.ProseMirror')
+    const cs = editorEl ? window.getComputedStyle(editorEl) : null
+    
+    // Largura real do texto no editor (em pixels), descontando padding
+    const editorContentWidth = editorEl 
+      ? editorEl.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)
+      : 600
+
+    container = document.createElement('div')
     container.className = 'pdf-compiled-container'
-    container.style.width = '210mm'  // A4 width
-    container.style.fontFamily = 'serif'
+    
+    // Usar a largura real em pixels do editor — mesma unidade, mesma métrica de fonte
+    container.style.width = `${editorContentWidth}px`
 
     for (let i = 0; i < report.value.pages.length; i++) {
       const page = report.value.pages[i]
@@ -316,29 +338,111 @@ const generatePDF = async () => {
       
       const pageDiv = document.createElement('div')
       pageDiv.className = 'pdf-page-div'
-      pageDiv.style.padding = '20mm'
-      // No minHeight: forcing exactly 297mm plus a page break overflows the
-      // sheet by a rounding hair and yields a blank page after each one.
-      // Break only BETWEEN pages, never after the last.
+      
       if (i < report.value.pages.length - 1) {
         pageDiv.style.pageBreakAfter = 'always'
       }
 
       const content = document.createElement('div')
-      content.style.fontSize = '12pt'
-      content.style.lineHeight = '1.5'
+      // Copiar os estilos computados reais do editor para garantir mesma renderização
+      if (cs) {
+        content.style.fontFamily = cs.fontFamily
+        content.style.fontSize = cs.fontSize
+        content.style.lineHeight = cs.lineHeight
+        content.style.color = cs.color
+        content.style.letterSpacing = cs.letterSpacing
+        content.style.wordSpacing = cs.wordSpacing
+        content.style.fontFeatureSettings = cs.fontFeatureSettings
+        content.style.textRendering = cs.textRendering
+        content.style.webkitFontSmoothing = cs.webkitFontSmoothing
+      } else {
+        // Fallback se o editor não estiver disponível
+        content.style.fontSize = '1rem'
+        content.style.lineHeight = '1.75'
+        content.style.color = '#1f2937'
+      }
+      content.style.maxWidth = 'none'
+      content.style.wordWrap = 'break-word'
+      content.style.overflowWrap = 'break-word'
+      // O ProseMirror usa pre-wrap: sem esta regra, o navegador comprime
+      // espaços consecutivos ao remontar o HTML para o html2canvas.
+      content.style.whiteSpace = 'pre-wrap'
       content.innerHTML = page.content || ''
+
+      // O TipTap pode salvar uma imagem dentro de um parágrafo exclusivo:
+      // <p>texto</p><p><img></p>. Nesse caso, remova a margem do parágrafo
+      // anterior e do contêiner da imagem para que ambos fiquem encostados.
+      content.querySelectorAll('img').forEach(img => {
+        img.style.display = 'block'
+        img.style.margin = '0'
+
+        const imageParagraph = img.parentElement?.tagName === 'P'
+          ? img.parentElement
+          : null
+
+        if (imageParagraph && imageParagraph.textContent.trim() === '') {
+          imageParagraph.style.marginTop = '0'
+          imageParagraph.style.marginBottom = '0'
+
+          if (imageParagraph.previousElementSibling) {
+            imageParagraph.previousElementSibling.style.marginBottom = '0'
+          }
+        } else if (imageParagraph) {
+          // Com Image.inline, o TipTap também pode gerar <p>texto<img></p>.
+          // Se a imagem estiver no fim do parágrafo, torne-a irmã do parágrafo;
+          // assim nenhuma caixa de linha vazia é criada antes dela.
+          const hasContentAfterImage = Array.from(img.nextSibling ? imageParagraph.childNodes : [])
+            .slice(Array.from(imageParagraph.childNodes).indexOf(img) + 1)
+            .some(node => node.nodeType === Node.ELEMENT_NODE || node.textContent.trim() !== '')
+
+          if (!hasContentAfterImage) {
+            imageParagraph.style.marginBottom = '0'
+            imageParagraph.after(img)
+          }
+        } else if (img.previousElementSibling) {
+          img.previousElementSibling.style.marginBottom = '0'
+        } else if (img.parentElement?.previousElementSibling) {
+          img.parentElement.previousElementSibling.style.marginBottom = '0'
+        }
+      })
 
       pageDiv.appendChild(content)
       container.appendChild(pageDiv)
     }
 
-    // Fix: attach container off-screen temporarily so html2canvas can load images properly
+    // Injetar estilos no <head> do documento (não dentro do container).
+    // html2canvas lê estilos computados dos elementos — se o <style> estiver
+    // dentro do container removido do DOM, o browser pode não processá-lo a tempo.
+    const pdfStyleId = 'pdf-compiled-styles'
+    let pdfStyle = document.getElementById(pdfStyleId)
+    if (!pdfStyle) {
+      pdfStyle = document.createElement('style')
+      pdfStyle.id = pdfStyleId
+      document.head.appendChild(pdfStyle)
+    }
+    pdfStyle.textContent = `
+      .pdf-compiled-container p { margin-top: 0; margin-bottom: 0; white-space: pre-wrap; }
+      .pdf-compiled-container p:has(> img) { margin-top: 0; margin-bottom: 0; }
+      .pdf-compiled-container p:has(+ img) { margin-bottom: 0; }
+      .pdf-compiled-container p:has(+ p > img:only-child) { margin-bottom: 0; }
+      .pdf-compiled-container p { break-inside: auto; page-break-inside: auto; }
+      .pdf-compiled-container h1 { font-size: 2.25em; font-weight: 800; margin-top: 0; margin-bottom: 0.8888889em; line-height: 1.1111111; }
+      .pdf-compiled-container h2 { font-size: 1.5em; font-weight: 700; margin-top: 2em; margin-bottom: 1em; line-height: 1.3333333; }
+      .pdf-compiled-container h3 { font-size: 1.25em; font-weight: 600; margin-top: 1.6em; margin-bottom: 0.6em; line-height: 1.6; }
+      .pdf-compiled-container ul { list-style-type: disc; margin-top: 1.25em; margin-bottom: 1.25em; padding-left: 1.625em; }
+      .pdf-compiled-container ol { list-style-type: decimal; margin-top: 1.25em; margin-bottom: 1.25em; padding-left: 1.625em; }
+      .pdf-compiled-container li { margin-top: 0.5em; margin-bottom: 0.5em; }
+      .pdf-compiled-container blockquote { border-left: 0.25rem solid #e5e7eb; padding-left: 1em; margin-top: 1.6em; margin-bottom: 1.6em; font-style: italic; }
+      .pdf-compiled-container img { display: block; max-width: 100%; height: auto; margin: 0; border-radius: 0.25rem; break-inside: avoid; page-break-inside: avoid; }
+      .pdf-compiled-container strong { font-weight: 700; }
+      .pdf-compiled-container a { color: #2563eb; text-decoration: underline; }
+    `
+
+    // Anexar ao DOM temporariamente para carregar imagens
     container.style.position = 'absolute'
     container.style.top = '0'
     container.style.left = '0'
     container.style.zIndex = '-9999'
-    // Do not use opacity 0, as html2canvas might not load it or might capture it empty.
     document.body.appendChild(container)
 
     // Processar imagens para evitar problemas de CORS no html2canvas
@@ -350,17 +454,17 @@ const generatePDF = async () => {
       }
     })
 
-    // Limpar imagens vazias ou inválidas antes do html2canvas para evitar travamentos
+    // Limpar imagens vazias ou inválidas
     images.forEach(img => {
       if (!img.getAttribute('src') || img.getAttribute('src').trim() === '') {
-        img.parentNode.removeChild(img) // Remove a imagem quebrada
+        img.parentNode.removeChild(img)
       }
     })
 
     // Recoletar imagens válidas
     const validImages = container.querySelectorAll('img')
 
-    // Aguardar o carregamento com limite de tempo (timeout de 3 segundos)
+    // Aguardar o carregamento com limite de tempo
     await Promise.all(Array.from(validImages).map(img => {
       if (img.complete) return Promise.resolve()
       return new Promise(resolve => {
@@ -370,7 +474,7 @@ const generatePDF = async () => {
       })
     }))
 
-    // REMOVE from body and clear styles BEFORE handing to html2pdf
+    // Remover do DOM antes de passar ao html2pdf
     document.body.removeChild(container)
     container.style.position = ''
     container.style.top = ''
@@ -378,14 +482,17 @@ const generatePDF = async () => {
     container.style.zIndex = ''
 
     const opt = {
-      margin:       0,
+      margin:       20, // 20mm — mesma margem que o padding de 20mm do editor
       filename:     `${report.value.title || 'boletim'}.pdf`,
       image:        { type: 'jpeg', quality: 0.98 },
       html2canvas:  {
         scale: 2,
         useCORS: true
       },
-      jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' }
+      jsPDF:        { unit: 'mm', format: selectedPaperSize.value, orientation: 'portrait' },
+      // Não usar "avoid-all": ele impede a quebra de parágrafos longos e
+      // produz grandes áreas em branco antes de enviá-los à página seguinte.
+      pagebreak:    { mode: ['css', 'legacy'], avoid: ['img', 'h1', 'h2', 'h3'] }
     };
     
     console.log('[PDF] Calling html2pdf...')
@@ -406,6 +513,14 @@ const generatePDF = async () => {
     console.error('[PDF] Error:', err)
   } finally {
     compiling.value = false
+    
+    // Limpar o DOM independentemente de sucesso ou erro
+    if (container && document.body.contains(container)) {
+      document.body.removeChild(container)
+    }
+    // Remover o style tag injetado no head
+    const pdfStyle = document.getElementById('pdf-compiled-styles')
+    if (pdfStyle) pdfStyle.remove()
   }
 }
 

@@ -22,8 +22,20 @@
       </button>
     </div>
 
-    <!-- Editor Content -->
-    <editor-content v-if="editor" :editor="editor" class="flex-1 w-full outline-none text-gray-800 overflow-y-auto p-5 prose max-w-none prose-blue" />
+    <!-- Editor Content Container (Simulate Paper) -->
+    <div class="flex-1 overflow-y-auto bg-gray-200 p-4 sm:p-8 flex justify-center items-start">
+      <div 
+        class="w-full paginated-bg"
+        :style="{ 
+          maxWidth: paperDimensions.width,
+          minHeight: paperDimensions.height,
+          '--page-height': paperDimensions.height 
+        }"
+      >
+        <!-- Editor Content -->
+        <editor-content v-if="editor" :editor="editor" class="w-full outline-none text-gray-800 prose max-w-none prose-blue" />
+      </div>
+    </div>
   </div>
 </template>
 
@@ -38,9 +50,26 @@ const props = defineProps({
     type: String,
     default: '',
   },
+  paperSize: {
+    type: String,
+    default: 'a4',
+  }
 })
 
 const emit = defineEmits(['update:modelValue'])
+
+import { computed } from 'vue'
+
+const paperSizesMap = {
+  a4: { width: '210mm', height: '297mm' },
+  a5: { width: '148mm', height: '210mm' },
+  letter: { width: '215.9mm', height: '279.4mm' },
+  legal: { width: '215.9mm', height: '355.6mm' }
+}
+
+const paperDimensions = computed(() => {
+  return paperSizesMap[props.paperSize] || paperSizesMap['a4']
+})
 
 const editor = useEditor({
   extensions: [
@@ -81,7 +110,7 @@ const addImage = () => {
 /* TipTap ProseMirror default styles overrides */
 .ProseMirror {
   outline: none;
-  min-height: 100%;
+  white-space: pre-wrap;
 }
 .ProseMirror p.is-editor-empty:first-child::before {
   content: attr(data-placeholder);
@@ -91,9 +120,30 @@ const addImage = () => {
   height: 0;
 }
 .ProseMirror img {
+  display: block;
   max-width: 100%;
   height: auto;
+  margin: 0;
   border-radius: 0.25rem;
   box-shadow: 0 1px 3px rgba(0,0,0,0.12);
+}
+
+.paginated-bg {
+  background-color: transparent;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    white 0,
+    white calc(var(--page-height) - 2px),
+    #d1d5db calc(var(--page-height) - 1px),
+    #e5e7eb var(--page-height),
+    #e5e7eb calc(var(--page-height) + 19px),
+    #d1d5db calc(var(--page-height) + 20px)
+  );
+  box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+}
+
+/* Add padding inside to simulate page margins so text doesn't hit the absolute edges */
+.ProseMirror {
+  padding: 20mm !important;
 }
 </style>
