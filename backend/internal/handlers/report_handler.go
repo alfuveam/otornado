@@ -66,6 +66,21 @@ func GetPublicReportsHandler(c *fiber.Ctx) error {
 	return c.JSON(reports)
 }
 
+func GetReportByIDHandler(c *fiber.Ctx) error {
+	reportID := c.Params("id")
+	if reportID == "me" || reportID == "public" {
+		return c.Next()
+	}
+	var report models.Report
+	if err := database.DB.Preload("CreatedBy").Preload("Pages", func(db *gorm.DB) *gorm.DB {
+		return db.Order("page_order ASC")
+	}).First(&report, "id = ?", reportID).Error; err != nil {
+		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "Report not found"})
+	}
+
+	return c.JSON(report)
+}
+
 func GetMyReportsHandler(c *fiber.Ctx) error {
 	userID := auth.GetUserIDFromContext(c)
 

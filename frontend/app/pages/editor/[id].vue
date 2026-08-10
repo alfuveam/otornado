@@ -38,30 +38,234 @@
 
     <!-- Main Workspace -->
     <div v-else class="flex-1 flex flex-col md:flex-row overflow-y-auto md:overflow-hidden">
-      
-      <!-- Left Sidebar (Pages) -->
-      <aside class="w-full md:w-64 bg-white border-b md:border-b-0 md:border-r border-gray-200 flex flex-col shrink-0 min-h-[150px] md:min-h-0">
-        <div class="p-3 border-b border-gray-200 flex justify-between items-center bg-gray-50">
-          <h3 class="font-bold text-gray-700 text-sm uppercase">Páginas</h3>
-          <button @click="addPage" class="text-[#003366] hover:bg-gray-200 p-1 rounded" title="Nova Página">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+            <!-- Left Sidebar (Pages Tree View: Seções, Sub-seções & Páginas) -->
+      <aside class="w-full md:w-72 bg-white border-b md:border-b-0 md:border-r border-gray-200 flex flex-col shrink-0 min-h-[200px] md:min-h-0">
+        <div class="p-3 border-b border-gray-200 bg-gray-50 flex justify-between items-center shrink-0">
+          <div class="flex items-center gap-2">
+            <svg class="w-4 h-4 text-[#003366]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h7"></path></svg>
+            <h3 class="font-bold text-gray-700 text-xs uppercase tracking-wider">Estrutura de Seções</h3>
+          </div>
+          <button @click="addMainSection" class="bg-[#003366] hover:bg-blue-900 text-white px-2 py-1 rounded text-xs font-bold transition-colors shadow-sm flex items-center gap-1" title="Nova Seção Principal">
+            <span>+ Seção</span>
           </button>
         </div>
-        <div class="flex-1 overflow-y-auto p-2 space-y-1">
-          <div 
-            v-for="(page, index) in report.pages" 
-            :key="index"
-            @click="selectPage(index)"
-            :class="['p-2 rounded cursor-pointer border transition-colors flex justify-between items-center group', selectedPageIndex === index ? 'bg-blue-50 border-blue-200' : 'bg-white border-transparent hover:bg-gray-100']"
-          >
+
+        <!-- Filter / Search Pages -->
+        <div class="p-2 border-b border-gray-100 bg-white shrink-0">
+          <div class="relative">
             <input 
-              v-model="page.title" 
-              class="bg-transparent border-none text-sm font-medium focus:outline-none w-full mr-2 truncate text-gray-700"
-              @click.stop
+              v-model="pageSearchQuery" 
+              type="text" 
+              placeholder="Buscar seções ou páginas..." 
+              class="w-full text-xs bg-gray-50 border border-gray-200 rounded pl-7 pr-2 py-1 text-gray-700 focus:outline-none focus:bg-white focus:ring-1 focus:ring-blue-500"
             />
-            <button @click.stop="removePage(index)" class="text-red-400 hover:text-red-600 opacity-0 group-hover:opacity-100 p-1" title="Excluir">
-              &times;
-            </button>
+            <svg class="w-3.5 h-3.5 text-gray-400 absolute left-2 top-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+          </div>
+        </div>
+
+        <!-- Tree View Scroll Container -->
+        <div 
+          @dragover.prevent="onDragOver($event, { type: 'bottom' })"
+          @drop.prevent="onDrop($event, { type: 'bottom' })"
+          class="flex-1 overflow-y-auto p-3 space-y-3 select-none"
+        >
+          <div 
+            v-for="(sec, sIdx) in sectionTree" 
+            :key="sIdx"
+            class="tree-node relative"
+          >
+            <!-- Level 1: Main Section Node -->
+            <div 
+              draggable="true"
+              @dragstart="onDragStart($event, { type: 'section', sectionIndex: sIdx })"
+              @dragover.prevent="onDragOver($event, { type: 'section', sectionIndex: sIdx })"
+              @drop.prevent="onDrop($event, { type: 'section', sectionIndex: sIdx })"
+              @dragend="onDragEnd"
+              class="flex items-center justify-between p-1.5 rounded bg-gray-100/90 border border-gray-200 hover:bg-gray-200/80 cursor-grab active:cursor-grabbing font-bold text-xs text-[#003366] group transition-all"
+              :class="{
+                'opacity-40': isDraggingThis('section', sIdx),
+                'border-t-2 border-t-blue-600 bg-blue-50': isDropTargetThis('section', sIdx) === 'before',
+                'border-b-2 border-b-blue-600 bg-blue-50': isDropTargetThis('section', sIdx) === 'after',
+                'border-2 border-dashed border-blue-600 bg-blue-100/80 shadow-md': isDropTargetThis('section', sIdx) === 'inside'
+              }"
+            >
+              <div class="flex items-center gap-2 min-w-0 flex-1">
+                <!-- Drag Grip Icon -->
+                <span class="text-gray-400 cursor-grab active:cursor-grabbing font-mono text-[10px] hover:text-gray-700 shrink-0">::</span>
+
+                <!-- Circular Green (+) / (-) Button -->
+                <button 
+                  @click.stop="toggleExpand(`sec-${sIdx}`)" 
+                  class="w-4 h-4 rounded-full bg-[#659e6c] hover:bg-[#528558] text-white flex items-center justify-center font-bold text-[12px] leading-none shrink-0 shadow-sm transition-colors"
+                >
+                  {{ expandedNodes[`sec-${sIdx}`] !== false ? '-' : '+' }}
+                </button>
+
+                <!-- Section Title Input -->
+                <input 
+                  v-model="sec.title" 
+                  @change="updateMainSectionTitle(sec, sec.title)"
+                  @mousedown.stop
+                  @dragstart.stop
+                  class="bg-transparent border-none text-xs font-bold text-[#003366] focus:outline-none focus:bg-white focus:ring-1 focus:ring-blue-400 px-1 rounded truncate w-full"
+                  @click.stop
+                />
+              </div>
+
+              <!-- Buttons: + Sub-seção | + Página -->
+              <div class="flex items-center gap-1 shrink-0">
+                <button 
+                  @click.stop="addSubSectionToSection(sec)" 
+                  class="px-1.5 py-0.5 text-[10px] bg-blue-100 hover:bg-blue-200 text-[#003366] rounded font-bold transition-colors"
+                  title="Adicionar Sub-seção"
+                >
+                  + Sub
+                </button>
+                <button 
+                  @click.stop="addPageToSection(sec)" 
+                  class="px-1.5 py-0.5 text-[10px] bg-emerald-100 hover:bg-emerald-200 text-emerald-800 rounded font-bold transition-colors"
+                  title="Adicionar Página"
+                >
+                  + Pág
+                </button>
+              </div>
+            </div>
+
+            <!-- Children of Main Section (Sub-sections and Direct Pages) -->
+            <div 
+              v-if="expandedNodes[`sec-${sIdx}`] !== false"
+              class="tree-children ml-[7px] pl-4 border-l border-gray-300 my-1 space-y-2 relative"
+            >
+              <!-- Level 2: Sub-sections -->
+              <div 
+                v-for="(subSec, subIdx) in sec.subSections" 
+                :key="subIdx"
+                class="tree-sub-node relative"
+              >
+                <!-- Horizontal connector from main section -->
+                <span class="absolute -left-4 top-3.5 w-3.5 h-px bg-gray-300"></span>
+
+                <div 
+                  draggable="true"
+                  @dragstart.stop="onDragStart($event, { type: 'subsection', sectionIndex: sIdx, subIndex: subIdx })"
+                  @dragover.prevent.stop="onDragOver($event, { type: 'subsection', sectionIndex: sIdx, subIndex: subIdx })"
+                  @drop.prevent.stop="onDrop($event, { type: 'subsection', sectionIndex: sIdx, subIndex: subIdx })"
+                  @dragend="onDragEnd"
+                  class="flex items-center justify-between p-1 rounded bg-gray-50 border border-gray-200 hover:bg-gray-100 cursor-grab active:cursor-grabbing font-semibold text-xs text-gray-800 group transition-all"
+                  :class="{
+                    'opacity-40': isDraggingThis('subsection', sIdx, subIdx),
+                    'border-t-2 border-t-blue-600 bg-blue-50': isDropTargetThis('subsection', sIdx, subIdx) === 'before',
+                    'border-b-2 border-b-blue-600 bg-blue-50': isDropTargetThis('subsection', sIdx, subIdx) === 'after',
+                    'border-2 border-dashed border-blue-600 bg-blue-100/80 shadow-md': isDropTargetThis('subsection', sIdx, subIdx) === 'inside'
+                  }"
+                >
+                  <div class="flex items-center gap-1.5 min-w-0 flex-1">
+                    <span class="text-gray-400 font-mono text-[9px] hover:text-gray-700 shrink-0">::</span>
+
+                    <button 
+                      @click.stop="toggleExpand(`sub-${sIdx}-${subIdx}`)" 
+                      class="w-3.5 h-3.5 rounded-full bg-[#659e6c] hover:bg-[#528558] text-white flex items-center justify-center font-bold text-[10px] leading-none shrink-0 shadow-sm"
+                    >
+                      {{ expandedNodes[`sub-${sIdx}-${subIdx}`] !== false ? '-' : '+' }}
+                    </button>
+                    
+                    <input 
+                      v-model="subSec.title" 
+                      @change="updateSubSectionTitle(subSec, subSec.title)"
+                      @mousedown.stop
+                      @dragstart.stop
+                      class="bg-transparent border-none text-xs font-semibold text-gray-800 focus:outline-none focus:bg-white focus:ring-1 focus:ring-blue-400 px-1 rounded truncate w-full"
+                      @click.stop
+                    />
+                  </div>
+
+                  <button 
+                    @click.stop="addPageToSubSection(sec, subSec)" 
+                    class="px-1.5 py-0.5 text-[9px] bg-emerald-100 hover:bg-emerald-200 text-emerald-800 rounded font-bold transition-colors shrink-0"
+                    title="Adicionar Página à Sub-seção"
+                  >
+                    + Pág
+                  </button>
+                </div>
+
+                <!-- Level 3: Pages under Sub-section -->
+                <div 
+                  v-if="expandedNodes[`sub-${sIdx}-${subIdx}`] !== false"
+                  class="tree-sub-children ml-[7px] pl-4 border-l border-gray-300 my-1 space-y-1 relative"
+                >
+                  <div 
+                    v-for="page in subSec.pages" 
+                    :key="page.originalIndex"
+                    draggable="true"
+                    @dragstart.stop="onDragStart($event, { type: 'page', pageIndex: page.originalIndex })"
+                    @dragover.prevent.stop="onDragOver($event, { type: 'page', pageIndex: page.originalIndex })"
+                    @drop.prevent.stop="onDrop($event, { type: 'page', pageIndex: page.originalIndex })"
+                    @dragend="onDragEnd"
+                    @click="selectPage(page.originalIndex)"
+                    class="tree-child-item relative flex items-center justify-between py-1 px-1.5 rounded cursor-grab active:cursor-grabbing transition-all text-xs group"
+                    :class="[
+                      selectedPageIndex === page.originalIndex ? 'bg-blue-50 border border-blue-200 text-[#003366] font-bold shadow-sm' : 'hover:bg-gray-100 text-gray-700',
+                      isDraggingThis('page', null, null, page.originalIndex) ? 'opacity-40' : '',
+                      isDropTargetThis('page', null, null, page.originalIndex) === 'before' ? 'border-t-2 border-t-blue-600 bg-blue-100/70 font-bold' : '',
+                      isDropTargetThis('page', null, null, page.originalIndex) === 'after' ? 'border-b-2 border-b-blue-600 bg-blue-100/70 font-bold' : ''
+                    ]"
+                  >
+                    <span class="absolute -left-4 top-1/2 w-3.5 h-px bg-gray-300"></span>
+                    <span class="w-3.5 h-3.5 rounded-full bg-[#659e6c] text-white flex items-center justify-center font-bold text-[9px] shrink-0">+</span>
+                    
+                    <div class="flex items-center gap-1.5 min-w-0 flex-1 ml-1">
+                      <span class="truncate">{{ page.title || `Página ${page.originalIndex + 1}` }}</span>
+                    </div>
+
+                    <div class="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0 text-xs">
+                      <button @click.stop="movePageUp(page.originalIndex)" :disabled="page.originalIndex === 0" class="p-0.5 text-gray-400 hover:text-blue-600 disabled:opacity-20">▲</button>
+                      <button @click.stop="movePageDown(page.originalIndex)" :disabled="page.originalIndex === report.pages.length - 1" class="p-0.5 text-gray-400 hover:text-blue-600 disabled:opacity-20">▼</button>
+                      <button @click.stop="removePage(page.originalIndex)" class="p-0.5 text-red-400 hover:text-red-600 font-bold">&times;</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Pages directly under Main Section -->
+              <div 
+                v-for="page in sec.directPages" 
+                :key="page.originalIndex"
+                draggable="true"
+                @dragstart.stop="onDragStart($event, { type: 'page', pageIndex: page.originalIndex })"
+                @dragover.prevent.stop="onDragOver($event, { type: 'page', pageIndex: page.originalIndex })"
+                @drop.prevent.stop="onDrop($event, { type: 'page', pageIndex: page.originalIndex })"
+                @dragend="onDragEnd"
+                @click="selectPage(page.originalIndex)"
+                class="tree-child-item relative flex items-center justify-between py-1 px-1.5 rounded cursor-grab active:cursor-grabbing transition-all text-xs group"
+                :class="[
+                  selectedPageIndex === page.originalIndex ? 'bg-blue-50 border border-blue-200 text-[#003366] font-bold shadow-sm' : 'hover:bg-gray-100 text-gray-700',
+                  isDraggingThis('page', null, null, page.originalIndex) ? 'opacity-40' : '',
+                  isDropTargetThis('page', null, null, page.originalIndex) === 'before' ? 'border-t-2 border-t-blue-600 bg-blue-100/70 font-bold' : '',
+                  isDropTargetThis('page', null, null, page.originalIndex) === 'after' ? 'border-b-2 border-b-blue-600 bg-blue-100/70 font-bold' : ''
+                ]"
+              >
+                <span class="absolute -left-4 top-1/2 w-3.5 h-px bg-gray-300"></span>
+                <span class="w-3.5 h-3.5 rounded-full bg-[#659e6c] text-white flex items-center justify-center font-bold text-[9px] shrink-0">+</span>
+                
+                <div class="flex items-center gap-1.5 min-w-0 flex-1 ml-1">
+                  <span class="truncate">{{ page.title || `Página ${page.originalIndex + 1}` }}</span>
+                </div>
+
+                <div class="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0 text-xs">
+                  <button @click.stop="movePageUp(page.originalIndex)" :disabled="page.originalIndex === 0" class="p-0.5 text-gray-400 hover:text-blue-600 disabled:opacity-20">▲</button>
+                  <button @click.stop="movePageDown(page.originalIndex)" :disabled="page.originalIndex === report.pages.length - 1" class="p-0.5 text-gray-400 hover:text-blue-600 disabled:opacity-20">▼</button>
+                  <button @click.stop="removePage(page.originalIndex)" class="p-0.5 text-red-400 hover:text-red-600 font-bold">&times;</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Bottom Drop Zone Indicator -->
+          <div 
+            v-if="dropTarget && dropTarget.type === 'bottom'"
+            class="h-10 border-2 border-dashed border-blue-600 bg-blue-100/80 rounded flex items-center justify-center text-xs font-bold text-blue-700 animate-pulse my-2"
+          >
+            Mover para o final do documento
           </div>
         </div>
       </aside>
@@ -73,24 +277,79 @@
         </div>
         <div v-else class="flex-1 flex flex-col h-full overflow-hidden">
           <div class="bg-gray-50 px-4 py-2 border-b border-gray-200 flex justify-between items-center shrink-0">
-            <h2 class="text-sm font-bold text-gray-600 uppercase">{{ report.pages[selectedPageIndex].title || 'Sem Título' }}</h2>
+            <h2 class="text-sm font-bold text-gray-600 uppercase">
+              <span v-if="report.pages[selectedPageIndex].sectionTitle" class="text-[#003366] font-extrabold mr-1">
+                {{ report.pages[selectedPageIndex].sectionTitle }}
+                <span v-if="report.pages[selectedPageIndex].subSectionTitle" class="text-blue-700 font-bold ml-1">
+                  &rsaquo; {{ report.pages[selectedPageIndex].subSectionTitle }}
+                </span>
+                &rsaquo;
+              </span>
+              {{ report.pages[selectedPageIndex].title || 'Sem Título' }}
+            </h2>
             <button @click="generateIA" :disabled="loadingIA" class="bg-[#B30000] hover:bg-red-800 text-white px-3 py-1.5 rounded-sm text-xs font-bold disabled:opacity-50 transition-colors shadow flex items-center gap-2 uppercase">
               <svg v-if="loadingIA" class="animate-spin h-3 w-3" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
               {{ loadingIA ? 'Processando IA...' : 'Gerar Oficial (IA)' }}
             </button>
           </div>
-          <!-- The editor component. We pass the v-model for the current page -->
-          <RichEditor v-model="report.pages[selectedPageIndex].content" :paper-size="selectedPaperSize" class="flex-1 h-full" />
+          <RichEditor 
+            v-model="report.pages[selectedPageIndex].content" 
+            :paper-size="selectedPaperSize" 
+            :section-title="report.pages[selectedPageIndex].sectionTitle"
+            :sub-section-title="report.pages[selectedPageIndex].subSectionTitle"
+            :page-title="report.pages[selectedPageIndex].title"
+            :page-index="selectedPageIndex"
+            :total-pages="report.pages.length"
+            @overflow="handlePageOverflow"
+            @merge-previous="handleMergePrevious"
+            class="flex-1 h-full" 
+          />
+
+          <!-- Bottom Quick Navigation Bar -->
+          <div class="bg-gray-50 border-t border-gray-200 px-4 py-2 flex items-center justify-between text-xs text-gray-600 shrink-0">
+            <button 
+              @click="selectPage(selectedPageIndex - 1)" 
+              :disabled="selectedPageIndex <= 0"
+              class="px-2.5 py-1 rounded bg-white border border-gray-300 hover:bg-blue-50 text-gray-700 disabled:opacity-30 font-semibold flex items-center gap-1 transition-colors shadow-sm"
+            >
+              &larr; Anterior
+            </button>
+
+            <div class="flex items-center gap-2 font-bold text-gray-700">
+              <span>Página {{ selectedPageIndex + 1 }} de {{ report.pages.length }}</span>
+            </div>
+
+            <button 
+              @click="selectPage(selectedPageIndex + 1)" 
+              :disabled="selectedPageIndex >= report.pages.length - 1"
+              class="px-2.5 py-1 rounded bg-white border border-gray-300 hover:bg-blue-50 text-gray-700 disabled:opacity-30 font-semibold flex items-center gap-1 transition-colors shadow-sm"
+            >
+              Próxima &rarr;
+            </button>
+          </div>
         </div>
       </main>
 
-      <!-- Right (PDF Preview) -->
+      <!-- Right (Preview Panel - HTML & PDF) -->
       <aside class="w-full md:w-[400px] lg:flex-1 bg-gray-50 flex flex-col min-h-[500px] md:min-h-0">
         <div class="p-3 border-b border-gray-200 bg-gray-100 flex justify-between items-center shrink-0 flex-wrap gap-2">
-          <h3 class="font-bold text-gray-700 text-sm uppercase">Pré-visualização do Documento</h3>
+          <div class="flex items-center gap-1 bg-gray-200 p-0.5 rounded text-xs font-bold uppercase">
+            <button 
+              @click="previewMode = 'html'" 
+              :class="['px-3 py-1 rounded transition-colors', previewMode === 'html' ? 'bg-[#003366] text-white shadow-sm' : 'text-gray-600 hover:text-gray-900']"
+            >
+              🌐 HTML (Ao Vivo)
+            </button>
+            <button 
+              @click="previewMode = 'pdf'" 
+              :class="['px-3 py-1 rounded transition-colors', previewMode === 'pdf' ? 'bg-[#003366] text-white shadow-sm' : 'text-gray-600 hover:text-gray-900']"
+            >
+              📄 PDF
+            </button>
+          </div>
           
           <div class="flex items-center gap-3">
-            <select v-model="selectedPaperSize" class="text-xs border-gray-300 rounded text-gray-700 px-2 py-1 bg-white focus:outline-none focus:ring-1 focus:ring-blue-500">
+            <select v-if="previewMode === 'pdf'" v-model="selectedPaperSize" class="text-xs border-gray-300 rounded text-gray-700 px-2 py-1 bg-white focus:outline-none focus:ring-1 focus:ring-blue-500">
               <option value="a4">A4</option>
               <option value="a5">A5</option>
               <option value="letter">Carta (Letter)</option>
@@ -99,12 +358,58 @@
 
             <div class="flex items-center gap-2">
               <input type="checkbox" id="isPublic" v-model="report.isPublic" class="w-4 h-4 text-[#003366] rounded border-gray-300">
-              <label for="isPublic" class="text-xs font-bold text-gray-700 uppercase">Tornar Público</label>
+              <label for="isPublic" class="text-xs font-bold text-gray-700 uppercase">Público</label>
             </div>
           </div>
         </div>
         
-        <div class="flex-1 p-4 overflow-hidden flex flex-col relative">
+        <!-- Live HTML Preview Mode -->
+        <div v-if="previewMode === 'html'" class="flex-1 p-4 overflow-auto bg-gray-200/80 space-y-6 flex flex-col items-center">
+          <div class="text-xs font-semibold text-gray-500 uppercase tracking-wider flex justify-between items-center px-1 w-full max-w-[210mm] shrink-0">
+            <span>Pré-visualização HTML Nativa</span>
+            <span class="text-emerald-600 flex items-center gap-1 font-bold">
+              <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+              Tempo Real
+            </span>
+          </div>
+
+          <div 
+            v-for="(page, idx) in report.pages" 
+            :key="idx"
+            class="paper-sheet-preview bg-white rounded-sm shadow-md border border-gray-200 relative flex flex-col box-border shrink-0 transition-all"
+            :style="{ 
+              width: currentPaperDimensions.width,
+              minWidth: currentPaperDimensions.width,
+              maxWidth: currentPaperDimensions.width,
+              height: currentPaperDimensions.height,
+              minHeight: currentPaperDimensions.height,
+              maxHeight: currentPaperDimensions.height,
+              padding: '20mm'
+            }"
+          >
+            <!-- Running Section Header (Identical to Editor) -->
+            <div class="border-b border-gray-200 pb-2 mb-4 flex justify-between items-center text-xs font-bold text-[#003366] uppercase tracking-wider select-none shrink-0">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="bg-blue-100 text-[#003366] px-2 py-0.5 rounded font-extrabold text-[11px] truncate">
+                  {{ page.sectionTitle || page.title || 'Seção' }}
+                </span>
+                <span v-if="page.subSectionTitle" class="text-blue-700 font-bold truncate">
+                  &rsaquo; {{ page.subSectionTitle }}
+                </span>
+                <span v-if="page.title && page.title !== page.sectionTitle" class="text-gray-500 font-normal truncate">
+                  &rsaquo; {{ page.title }}
+                </span>
+              </div>
+              <span class="text-gray-400 text-[10px] font-mono shrink-0 ml-2">Página {{ idx + 1 }} de {{ report.pages.length }}</span>
+            </div>
+
+            <!-- Page Content (Rich HTML) -->
+            <div class="report-html-content flex-1 overflow-hidden" v-html="page.content"></div>
+          </div>
+        </div>
+
+        <!-- PDF Mode -->
+        <div v-else class="flex-1 p-4 overflow-hidden flex flex-col relative">
           <!-- O PDF Blob Viewer -->
           <iframe 
             v-if="pdfDataUrl" 
@@ -115,7 +420,9 @@
           <div v-else class="flex-1 flex flex-col items-center justify-center text-gray-400 bg-white border border-dashed border-gray-300 rounded m-4">
             <svg class="w-16 h-16 mb-4 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
             <p class="font-medium text-sm">Nenhum PDF compilado ainda.</p>
-            <p class="text-xs mt-1">Clique em "Compilar PDF" para visualizar o documento oficial.</p>
+            <button @click="generatePDF" class="mt-3 bg-[#003366] text-white px-4 py-2 rounded text-xs font-bold uppercase shadow hover:bg-blue-900 transition-colors">
+              Compilar PDF Agora
+            </button>
           </div>
         </div>
       </aside>
@@ -128,7 +435,7 @@
 </template>
 
 <script setup>
-import { ref, watch, onMounted } from 'vue'
+import { ref, watch, onMounted, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useLocalStorage, watchDebounced } from '@vueuse/core'
 import RichEditor from '~/components/RichEditor.vue'
@@ -156,10 +463,100 @@ const pending = ref(false)
 const saving = ref(false)
 const compiling = ref(false)
 const pdfDataUrl = ref(null)
+const previewMode = ref('html')
 
 const selectedPageIndex = ref(0)
 const loadingIA = ref(false)
 const selectedPaperSize = ref('a4')
+
+const paperSizesMap = {
+  a4: { width: '210mm', height: '297mm' },
+  a5: { width: '148mm', height: '210mm' },
+  letter: { width: '215.9mm', height: '279.4mm' },
+  legal: { width: '215.9mm', height: '355.6mm' }
+}
+
+const currentPaperDimensions = computed(() => {
+  return paperSizesMap[selectedPaperSize.value] || paperSizesMap['a4']
+})
+
+const pageSearchQuery = ref('')
+const expandedPages = ref({ 0: true })
+
+const toggleExpandPage = (index) => {
+  expandedPages.value[index] = !expandedPages.value[index]
+}
+
+const getPageHeadings = (htmlContent) => {
+  if (!htmlContent) return []
+  try {
+    const parser = new DOMParser()
+    const doc = parser.parseFromString(htmlContent, 'text/html')
+    const headings = doc.querySelectorAll('h1, h2, h3')
+    return Array.from(headings).map((h, i) => ({
+      id: `heading-${i}`,
+      level: h.tagName.toLowerCase(),
+      text: h.textContent || 'Sem título'
+    }))
+  } catch (e) {
+    return []
+  }
+}
+
+const filteredPages = computed(() => {
+  if (!report.value.pages) return []
+  return report.value.pages
+    .map((page, index) => ({
+      ...page,
+      originalIndex: index,
+      headings: getPageHeadings(page.content)
+    }))
+    .filter(page => {
+      if (!pageSearchQuery.value.trim()) return true
+      const q = pageSearchQuery.value.toLowerCase()
+      const titleMatch = (page.title || '').toLowerCase().includes(q)
+      const headingMatch = page.headings.some(h => h.text.toLowerCase().includes(q))
+      return titleMatch || headingMatch
+    })
+})
+
+const movePageUp = (index) => {
+  if (index <= 0) return
+  const pages = report.value.pages
+  const temp = pages[index]
+  pages[index] = pages[index - 1]
+  pages[index - 1] = temp
+  pages.forEach((p, idx) => p.pageOrder = idx)
+  if (selectedPageIndex.value === index) selectedPageIndex.value = index - 1
+  else if (selectedPageIndex.value === index - 1) selectedPageIndex.value = index
+}
+
+const movePageDown = (index) => {
+  if (index >= report.value.pages.length - 1) return
+  const pages = report.value.pages
+  const temp = pages[index]
+  pages[index] = pages[index + 1]
+  pages[index + 1] = temp
+  pages.forEach((p, idx) => p.pageOrder = idx)
+  if (selectedPageIndex.value === index) selectedPageIndex.value = index + 1
+  else if (selectedPageIndex.value === index + 1) selectedPageIndex.value = index
+}
+
+const duplicatePage = (index) => {
+  const sourcePage = report.value.pages[index]
+  const newPage = {
+    title: `${sourcePage.title} (Cópia)`,
+    content: sourcePage.content,
+    pageOrder: index + 1
+  }
+  report.value.pages.splice(index + 1, 0, newPage)
+  report.value.pages.forEach((p, idx) => p.pageOrder = idx)
+  selectedPageIndex.value = index + 1
+}
+
+const selectHeading = (pageIndex) => {
+  selectedPageIndex.value = pageIndex
+}
 
 const report = ref({
   id: null,
@@ -278,13 +675,395 @@ const forceSave = async () => {
   }
 }
 
-const addPage = () => {
-  report.value.pages.push({
-    title: `Página ${report.value.pages.length + 1}`,
-    content: '<p></p>',
-    pageOrder: report.value.pages.length
+// --- Drag and Drop State & Handlers ---
+const draggedItem = ref(null)
+const dropTarget = ref(null)
+
+const onDragStart = (event, item) => {
+  draggedItem.value = item
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = 'move'
+    try {
+      event.dataTransfer.setData('text/plain', JSON.stringify(item))
+    } catch (e) {}
+  }
+}
+
+const onDragOver = (event, target) => {
+  event.preventDefault()
+  if (event.dataTransfer) {
+    event.dataTransfer.dropEffect = 'move'
+  }
+
+  let pos = 'after'
+  if (event.currentTarget && target.type !== 'bottom') {
+    const rect = event.currentTarget.getBoundingClientRect()
+    const relativeY = event.clientY - rect.top
+    const height = rect.height
+
+    if (target.type === 'page') {
+      pos = relativeY < height * 0.5 ? 'before' : 'after'
+    } else {
+      if (relativeY < height * 0.25) pos = 'before'
+      else if (relativeY > height * 0.75) pos = 'after'
+      else pos = 'inside'
+    }
+  }
+
+  dropTarget.value = {
+    ...target,
+    pos
+  }
+}
+
+const isDraggingThis = (type, sectionIndex = null, subIndex = null, pageIndex = null) => {
+  if (!draggedItem.value) return false
+  if (draggedItem.value.type !== type) return false
+  if (type === 'section') return draggedItem.value.sectionIndex === sectionIndex
+  if (type === 'subsection') return draggedItem.value.sectionIndex === sectionIndex && draggedItem.value.subIndex === subIndex
+  if (type === 'page') return draggedItem.value.pageIndex === pageIndex
+  return false
+}
+
+const isDropTargetThis = (type, sectionIndex = null, subIndex = null, pageIndex = null) => {
+  if (!dropTarget.value) return false
+  if (dropTarget.value.type !== type) return false
+  if (type === 'section' && dropTarget.value.sectionIndex !== sectionIndex) return false
+  if (type === 'subsection' && (dropTarget.value.sectionIndex !== sectionIndex || dropTarget.value.subIndex !== subIndex)) return false
+  if (type === 'page' && dropTarget.value.pageIndex !== pageIndex) return false
+
+  return dropTarget.value.pos || 'after'
+}
+
+const onDragEnd = () => {
+  draggedItem.value = null
+  dropTarget.value = null
+}
+
+const onDrop = (event, target) => {
+  event.preventDefault()
+  event.stopPropagation()
+
+  const src = draggedItem.value
+  if (!src || !target) {
+    onDragEnd()
+    return
+  }
+
+  const pages = [...report.value.pages]
+
+  // 1. Moving a PAGE
+  if (src.type === 'page') {
+    const srcIndex = src.pageIndex
+    let targetIndex = -1
+    let targetSecTitle = ''
+    let targetSubTitle = ''
+    const pos = dropTarget.value?.pos || 'after'
+
+    if (target.type === 'page') {
+      targetIndex = target.pageIndex
+      const targetPage = pages[targetIndex]
+      if (targetPage) {
+        targetSecTitle = targetPage.sectionTitle || targetPage.title
+        targetSubTitle = targetPage.subSectionTitle || ''
+      }
+      if (pos === 'after') {
+        targetIndex = targetIndex + 1
+      }
+    } else if (target.type === 'section') {
+      const targetSec = sectionTree.value[target.sectionIndex]
+      if (targetSec) {
+        targetSecTitle = targetSec.title
+        targetSubTitle = ''
+        if (targetSec.directPages.length > 0) {
+          targetIndex = targetSec.directPages[0].originalIndex
+        } else if (targetSec.subSections.length > 0) {
+          targetIndex = targetSec.subSections[0].pages[0].originalIndex
+        } else {
+          targetIndex = pages.length
+        }
+        if (pos === 'after') {
+          targetIndex = targetIndex + 1
+        }
+      }
+    } else if (target.type === 'subsection') {
+      const targetSec = sectionTree.value[target.sectionIndex]
+      if (targetSec && targetSec.subSections[target.subIndex]) {
+        const targetSub = targetSec.subSections[target.subIndex]
+        targetSecTitle = targetSec.title
+        targetSubTitle = targetSub.title
+        if (targetSub.pages.length > 0) {
+          targetIndex = targetSub.pages[0].originalIndex
+        } else {
+          targetIndex = pages.length
+        }
+        if (pos === 'after') {
+          targetIndex = targetIndex + 1
+        }
+      }
+    } else if (target.type === 'bottom') {
+      targetIndex = pages.length
+      const lastPage = pages[pages.length - 1]
+      targetSecTitle = lastPage ? (lastPage.sectionTitle || lastPage.title) : 'Seção Principal'
+      targetSubTitle = lastPage ? (lastPage.subSectionTitle || '') : ''
+    }
+
+    if (srcIndex >= 0 && srcIndex < pages.length && targetIndex >= 0 && targetIndex <= pages.length) {
+      const [movedPage] = pages.splice(srcIndex, 1)
+
+      let finalIndex = targetIndex
+      if (srcIndex < targetIndex) {
+        finalIndex = targetIndex - 1
+      }
+
+      finalIndex = Math.max(0, Math.min(finalIndex, pages.length))
+
+      if (targetSecTitle) movedPage.sectionTitle = targetSecTitle
+      movedPage.subSectionTitle = targetSubTitle
+
+      pages.splice(finalIndex, 0, movedPage)
+      pages.forEach((p, idx) => p.pageOrder = idx)
+
+      report.value.pages = pages
+      selectedPageIndex.value = Math.max(0, Math.min(finalIndex, pages.length - 1))
+    }
+  }
+
+  // 2. Moving a SUB-SECTION
+  else if (src.type === 'subsection' && (target.type === 'section' || target.type === 'subsection')) {
+    const targetSec = sectionTree.value[target.sectionIndex]
+    const srcSec = sectionTree.value[src.sectionIndex]
+    if (targetSec && srcSec && srcSec.subSections[src.subIndex]) {
+      const srcSub = srcSec.subSections[src.subIndex]
+      srcSub.pages.forEach(p => {
+        const origPage = pages[p.originalIndex]
+        if (origPage) {
+          origPage.sectionTitle = targetSec.title
+        }
+      })
+      pages.forEach((p, idx) => p.pageOrder = idx)
+      report.value.pages = pages
+    }
+  }
+
+  // 3. Moving a MAIN SECTION
+  else if (src.type === 'section' && target.type === 'section') {
+    if (src.sectionIndex !== target.sectionIndex) {
+      const srcSec = sectionTree.value[src.sectionIndex]
+      const targetSec = sectionTree.value[target.sectionIndex]
+
+      if (srcSec && targetSec) {
+        const srcPageIndices = []
+        srcSec.directPages.forEach(p => srcPageIndices.push(p.originalIndex))
+        srcSec.subSections.forEach(sub => sub.pages.forEach(p => srcPageIndices.push(p.originalIndex)))
+
+        const movedPages = srcPageIndices.map(idx => pages[idx])
+        const remainingPages = pages.filter((_, idx) => !srcPageIndices.includes(idx))
+
+        let insertPoint = remainingPages.findIndex(p => (p.sectionTitle || p.title) === targetSec.title)
+        if (insertPoint === -1) insertPoint = remainingPages.length
+
+        if (target.pos === 'after') {
+          const targetPages = remainingPages.filter(p => (p.sectionTitle || p.title) === targetSec.title)
+          if (targetPages.length > 0) {
+            const lastTargetPage = targetPages[targetPages.length - 1]
+            insertPoint = remainingPages.indexOf(lastTargetPage) + 1
+          }
+        }
+
+        remainingPages.splice(insertPoint, 0, ...movedPages)
+        remainingPages.forEach((p, idx) => p.pageOrder = idx)
+        report.value.pages = remainingPages
+      }
+    }
+  }
+
+  onDragEnd()
+}
+
+const expandedNodes = ref({})
+
+const toggleExpand = (nodeKey) => {
+  expandedNodes.value[nodeKey] = expandedNodes.value[nodeKey] === false ? true : false
+}
+
+const sectionTree = computed(() => {
+  if (!report.value.pages || report.value.pages.length === 0) return []
+
+  const tree = []
+  let currentSection = null
+
+  report.value.pages.forEach((page, index) => {
+    // 1. Resolver nome da Seção
+    let secName = page.sectionTitle
+
+    if (!secName) {
+      // Se for página de continuação ou página genérica ("Página 2", "Página 3"), herda a seção atual
+      const isGenericOrContinuation = /^Página\s+\d+/i.test(page.title || '') || (page.title || '').includes('(Continuação)')
+      if (isGenericOrContinuation && currentSection) {
+        secName = currentSection.title
+      } else {
+        secName = (page.title || '').replace(/\s*\(Continuação\)$/i, '').trim()
+      }
+    }
+
+    if (!secName) {
+      secName = currentSection ? currentSection.title : `Seção ${tree.length + 1}`
+    }
+
+    // Persistir o nome da seção no objeto da página
+    page.sectionTitle = secName
+
+    if (!currentSection || currentSection.title !== secName) {
+      currentSection = {
+        title: secName,
+        subSectionsMap: new Map(),
+        subSections: [],
+        directPages: []
+      }
+      tree.push(currentSection)
+    }
+
+    // 2. Resolver nome da Sub-seção
+    let subName = page.subSectionTitle
+    if (!subName && page.title && page.title.includes('(Continuação)') && index > 0) {
+      const prevPage = report.value.pages[index - 1]
+      if (prevPage && (prevPage.sectionTitle === secName || (prevPage.title || '').replace(/\s*\(Continuação\)$/i, '').trim() === secName)) {
+        subName = prevPage.subSectionTitle
+      }
+    }
+
+    if (subName) {
+      page.subSectionTitle = subName
+      if (!currentSection.subSectionsMap.has(subName)) {
+        const subObj = {
+          title: subName,
+          pages: []
+        }
+        currentSection.subSectionsMap.set(subName, subObj)
+        currentSection.subSections.push(subObj)
+      }
+      currentSection.subSectionsMap.get(subName).pages.push({
+        ...page,
+        originalIndex: index
+      })
+    } else {
+      currentSection.directPages.push({
+        ...page,
+        originalIndex: index
+      })
+    }
   })
-  selectedPageIndex.value = report.value.pages.length - 1
+
+  return tree
+})
+
+const updateMainSectionTitle = (section, newTitle) => {
+  if (!section) return
+  section.directPages.forEach(p => {
+    const orig = report.value.pages[p.originalIndex]
+    if (orig) orig.sectionTitle = newTitle
+  })
+  section.subSections.forEach(sub => {
+    sub.pages.forEach(p => {
+      const orig = report.value.pages[p.originalIndex]
+      if (orig) orig.sectionTitle = newTitle
+    })
+  })
+}
+
+const updateSubSectionTitle = (subSec, newTitle) => {
+  if (!subSec || !subSec.pages) return
+  subSec.pages.forEach(p => {
+    const orig = report.value.pages[p.originalIndex]
+    if (orig) orig.subSectionTitle = newTitle
+  })
+}
+
+const addMainSection = () => {
+  const secName = `Seção ${sectionTree.value.length + 1}`
+  const insertIndex = report.value.pages.length
+  report.value.pages.push({
+    title: `${secName} - Pág 1`,
+    sectionTitle: secName,
+    subSectionTitle: '',
+    content: '<p></p>',
+    pageOrder: insertIndex
+  })
+  selectedPageIndex.value = insertIndex
+}
+
+const addSubSectionToSection = (sec) => {
+  const subName = `Sub-seção ${sec.subSections.length + 1}`
+  
+  let lastIndex = -1
+  if (sec.subSections.length > 0) {
+    const lastSub = sec.subSections[sec.subSections.length - 1]
+    lastIndex = lastSub.pages[lastSub.pages.length - 1].originalIndex
+  } else if (sec.directPages.length > 0) {
+    lastIndex = sec.directPages[sec.directPages.length - 1].originalIndex
+  } else {
+    lastIndex = report.value.pages.length - 1
+  }
+
+  const insertIndex = lastIndex + 1
+
+  report.value.pages.splice(insertIndex, 0, {
+    title: `${subName} - Pág 1`,
+    sectionTitle: sec.title,
+    subSectionTitle: subName,
+    content: '<p></p>',
+    pageOrder: insertIndex
+  })
+
+  report.value.pages.forEach((p, idx) => p.pageOrder = idx)
+  selectedPageIndex.value = insertIndex
+}
+
+const addPageToSection = (sec) => {
+  let lastIndex = -1
+  if (sec.subSections.length > 0) {
+    const lastSub = sec.subSections[sec.subSections.length - 1]
+    lastIndex = lastSub.pages[lastSub.pages.length - 1].originalIndex
+  } else if (sec.directPages.length > 0) {
+    lastIndex = sec.directPages[sec.directPages.length - 1].originalIndex
+  } else {
+    lastIndex = report.value.pages.length - 1
+  }
+
+  const insertIndex = lastIndex + 1
+  const totalPagesInSec = sec.directPages.length + sec.subSections.reduce((acc, s) => acc + s.pages.length, 0)
+
+  report.value.pages.splice(insertIndex, 0, {
+    title: `${sec.title} - Pág ${totalPagesInSec + 1}`,
+    sectionTitle: sec.title,
+    subSectionTitle: '',
+    content: '<p></p>',
+    pageOrder: insertIndex
+  })
+
+  report.value.pages.forEach((p, idx) => p.pageOrder = idx)
+  selectedPageIndex.value = insertIndex
+}
+
+const addPageToSubSection = (sec, subSec) => {
+  const lastPage = subSec.pages[subSec.pages.length - 1]
+  const insertIndex = lastPage.originalIndex + 1
+
+  report.value.pages.splice(insertIndex, 0, {
+    title: `${subSec.title} - Pág ${subSec.pages.length + 1}`,
+    sectionTitle: sec.title,
+    subSectionTitle: subSec.title,
+    content: '<p></p>',
+    pageOrder: insertIndex
+  })
+
+  report.value.pages.forEach((p, idx) => p.pageOrder = idx)
+  selectedPageIndex.value = insertIndex
+}
+
+const addPage = () => {
+  addMainSection()
 }
 
 const removePage = (index) => {
@@ -302,6 +1081,48 @@ const removePage = (index) => {
 
 const selectPage = (index) => {
   selectedPageIndex.value = index
+}
+
+const handlePageOverflow = ({ keepHtml, overflowHtml }) => {
+  if (!report.value.pages || selectedPageIndex.value < 0 || selectedPageIndex.value >= report.value.pages.length) return
+
+  const currentPage = report.value.pages[selectedPageIndex.value]
+  currentPage.content = keepHtml
+
+  const secTitle = currentPage.sectionTitle || currentPage.title || 'Seção Principal'
+  const subSecTitle = currentPage.subSectionTitle || ''
+  const newPageIndex = selectedPageIndex.value + 1
+  const newPageTitle = `${currentPage.title || 'Página'} (Continuação)`
+
+  report.value.pages.splice(newPageIndex, 0, {
+    title: newPageTitle,
+    sectionTitle: secTitle,
+    subSectionTitle: subSecTitle,
+    content: overflowHtml,
+    pageOrder: newPageIndex
+  })
+
+  report.value.pages.forEach((p, idx) => p.pageOrder = idx)
+  selectedPageIndex.value = newPageIndex
+}
+
+const handleMergePrevious = () => {
+  if (selectedPageIndex.value <= 0 || !report.value.pages) return
+
+  const prevIndex = selectedPageIndex.value - 1
+  const currIndex = selectedPageIndex.value
+
+  const currContent = report.value.pages[currIndex].content || ''
+
+  if (currContent && currContent !== '<p></p>') {
+    report.value.pages[prevIndex].content += currContent
+  }
+
+  report.value.pages.splice(currIndex, 1)
+
+  report.value.pages.forEach((p, idx) => p.pageOrder = idx)
+
+  selectedPageIndex.value = prevIndex
 }
 
 const generatePDF = async () => {
@@ -406,13 +1227,43 @@ const generatePDF = async () => {
         }
       })
 
+      // Cabeçalho impresso com Nome das Seções e Badge Azul igual ao /report
+      const secHeader = document.createElement('div')
+      secHeader.className = 'pdf-section-header'
+      secHeader.style.fontSize = '11px'
+      secHeader.style.fontWeight = 'bold'
+      secHeader.style.color = '#003366'
+      secHeader.style.textTransform = 'uppercase'
+      secHeader.style.letterSpacing = '0.05em'
+      secHeader.style.borderBottom = '1px solid #cbd5e1'
+      secHeader.style.paddingBottom = '8px'
+      secHeader.style.marginBottom = '16px'
+      secHeader.style.display = 'flex'
+      secHeader.style.justifyContent = 'space-between'
+      secHeader.style.alignItems = 'center'
+      secHeader.style.fontFamily = 'ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif'
+
+      const sTitle = page.sectionTitle || page.title || 'Seção'
+
+      secHeader.innerHTML = `
+        <div style="display: flex; align-items: center; gap: 6px; min-width: 0;">
+          <span style="background-color: #dbeafe; color: #003366; padding: 2px 8px; border-radius: 4px; font-weight: 800; font-size: 11px;">
+            ${sTitle}
+          </span>
+          ${page.subSectionTitle ? `<span style="color: #1d4ed8; font-weight: 700;">&rsaquo; ${page.subSectionTitle}</span>` : ''}
+          ${page.title && page.title !== sTitle ? `<span style="color: #6b7280; font-weight: 400;">&rsaquo; ${page.title}</span>` : ''}
+        </div>
+        <span style="color: #9ca3af; font-size: 10px; font-family: monospace; flex-shrink: 0; margin-left: 8px;">
+          Página ${i + 1} de ${report.value.pages.length}
+        </span>
+      `
+
+      pageDiv.appendChild(secHeader)
       pageDiv.appendChild(content)
       container.appendChild(pageDiv)
     }
 
-    // Injetar estilos no <head> do documento (não dentro do container).
-    // html2canvas lê estilos computados dos elementos — se o <style> estiver
-    // dentro do container removido do DOM, o browser pode não processá-lo a tempo.
+    // Injetar estilos no <head> do documento idênticos ao /report
     const pdfStyleId = 'pdf-compiled-styles'
     let pdfStyle = document.getElementById(pdfStyleId)
     if (!pdfStyle) {
@@ -421,21 +1272,88 @@ const generatePDF = async () => {
       document.head.appendChild(pdfStyle)
     }
     pdfStyle.textContent = `
-      .pdf-compiled-container p { margin-top: 0; margin-bottom: 0; white-space: pre-wrap; }
-      .pdf-compiled-container p:has(> img) { margin-top: 0; margin-bottom: 0; }
-      .pdf-compiled-container p:has(+ img) { margin-bottom: 0; }
-      .pdf-compiled-container p:has(+ p > img:only-child) { margin-bottom: 0; }
-      .pdf-compiled-container p { break-inside: auto; page-break-inside: auto; }
-      .pdf-compiled-container h1 { font-size: 2.25em; font-weight: 800; margin-top: 0; margin-bottom: 0.8888889em; line-height: 1.1111111; }
-      .pdf-compiled-container h2 { font-size: 1.5em; font-weight: 700; margin-top: 2em; margin-bottom: 1em; line-height: 1.3333333; }
-      .pdf-compiled-container h3 { font-size: 1.25em; font-weight: 600; margin-top: 1.6em; margin-bottom: 0.6em; line-height: 1.6; }
-      .pdf-compiled-container ul { list-style-type: disc; margin-top: 1.25em; margin-bottom: 1.25em; padding-left: 1.625em; }
-      .pdf-compiled-container ol { list-style-type: decimal; margin-top: 1.25em; margin-bottom: 1.25em; padding-left: 1.625em; }
-      .pdf-compiled-container li { margin-top: 0.5em; margin-bottom: 0.5em; }
-      .pdf-compiled-container blockquote { border-left: 0.25rem solid #e5e7eb; padding-left: 1em; margin-top: 1.6em; margin-bottom: 1.6em; font-style: italic; }
-      .pdf-compiled-container img { display: block; max-width: 100%; height: auto; margin: 0; border-radius: 0.25rem; break-inside: avoid; page-break-inside: avoid; }
-      .pdf-compiled-container strong { font-weight: 700; }
-      .pdf-compiled-container a { color: #2563eb; text-decoration: underline; }
+      .pdf-compiled-container {
+        font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif !important;
+        color: #1f2937 !important;
+        font-size: 1.05rem !important;
+        line-height: 1.75 !important;
+        word-wrap: break-word !important;
+        overflow-wrap: break-word !important;
+        box-sizing: border-box !important;
+      }
+      .pdf-compiled-container p {
+        margin-top: 0.5em !important;
+        margin-bottom: 0.8em !important;
+        white-space: pre-wrap !important;
+      }
+      .pdf-compiled-container h1 {
+        font-size: 2em !important;
+        font-weight: 800 !important;
+        color: #003366 !important;
+        margin-top: 0.8em !important;
+        margin-bottom: 0.4em !important;
+        line-height: 1.2 !important;
+      }
+      .pdf-compiled-container h2 {
+        font-size: 1.5em !important;
+        font-weight: 700 !important;
+        color: #003366 !important;
+        margin-top: 1em !important;
+        margin-bottom: 0.5em !important;
+        line-height: 1.3 !important;
+      }
+      .pdf-compiled-container h3 {
+        font-size: 1.25em !important;
+        font-weight: 600 !important;
+        color: #003366 !important;
+        margin-top: 1em !important;
+        margin-bottom: 0.5em !important;
+      }
+      .pdf-compiled-container ul {
+        list-style-type: disc !important;
+        padding-left: 1.5em !important;
+        margin-top: 0.5em !important;
+        margin-bottom: 0.8em !important;
+      }
+      .pdf-compiled-container ol {
+        list-style-type: decimal !important;
+        padding-left: 1.5em !important;
+        margin-top: 0.5em !important;
+        margin-bottom: 0.8em !important;
+      }
+      .pdf-compiled-container li {
+        margin-bottom: 0.25em !important;
+      }
+      .pdf-compiled-container strong {
+        font-weight: 700 !important;
+        color: #111827 !important;
+      }
+      .pdf-compiled-container em {
+        font-style: italic !important;
+      }
+      .pdf-compiled-container blockquote {
+        border-left: 4px solid #003366 !important;
+        padding-left: 1rem !important;
+        margin-top: 1rem !important;
+        margin-bottom: 1rem !important;
+        font-style: italic !important;
+        color: #4b5563 !important;
+        background-color: #f8fafc !important;
+        padding-top: 0.5rem !important;
+        padding-bottom: 0.5rem !important;
+      }
+      .pdf-compiled-container img {
+        max-width: 100% !important;
+        height: auto !important;
+        border-radius: 0.375rem !important;
+        margin-top: 0.8em !important;
+        margin-bottom: 0.8em !important;
+        display: block !important;
+      }
+      .pdf-compiled-container a {
+        color: #2563eb !important;
+        text-decoration: underline !important;
+      }
     `
 
     // Anexar ao DOM temporariamente para carregar imagens
@@ -582,10 +1500,85 @@ const generateIA = async () => {
   background-color: transparent !important;
 }
 
-.pdf-compiled-container img,
-.pdf-page-div img {
+.report-html-content {
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif !important;
+  color: #1f2937 !important;
+  font-size: 1.05rem !important;
+  line-height: 1.75 !important;
+  word-wrap: break-word !important;
+  overflow-wrap: break-word !important;
+  box-sizing: border-box !important;
+}
+.report-html-content h1 {
+  font-size: 2em !important;
+  font-weight: 800 !important;
+  color: #003366 !important;
+  margin-top: 0.8em !important;
+  margin-bottom: 0.4em !important;
+  line-height: 1.2 !important;
+}
+.report-html-content h2 {
+  font-size: 1.5em !important;
+  font-weight: 700 !important;
+  color: #003366 !important;
+  margin-top: 1em !important;
+  margin-bottom: 0.5em !important;
+  line-height: 1.3 !important;
+}
+.report-html-content h3 {
+  font-size: 1.25em !important;
+  font-weight: 600 !important;
+  color: #003366 !important;
+  margin-top: 1em !important;
+  margin-bottom: 0.5em !important;
+}
+.report-html-content p {
+  margin-top: 0.5em !important;
+  margin-bottom: 0.8em !important;
+}
+.report-html-content ul {
+  list-style-type: disc !important;
+  padding-left: 1.5em !important;
+  margin-top: 0.5em !important;
+  margin-bottom: 0.8em !important;
+}
+.report-html-content ol {
+  list-style-type: decimal !important;
+  padding-left: 1.5em !important;
+  margin-top: 0.5em !important;
+  margin-bottom: 0.8em !important;
+}
+.report-html-content li {
+  margin-bottom: 0.25em !important;
+}
+.report-html-content strong {
+  font-weight: 700 !important;
+  color: #111827 !important;
+}
+.report-html-content em {
+  font-style: italic !important;
+}
+.report-html-content blockquote {
+  border-left: 4px solid #003366 !important;
+  padding-left: 1rem !important;
+  margin-top: 1rem !important;
+  margin-bottom: 1rem !important;
+  font-style: italic !important;
+  color: #4b5563 !important;
+  background-color: #f8fafc !important;
+  padding-top: 0.5rem !important;
+  padding-bottom: 0.5rem !important;
+}
+.report-html-content img {
   max-width: 100% !important;
-  max-height: 250mm !important;
-  object-fit: contain !important;
+  height: auto !important;
+  border-radius: 0.375rem !important;
+  margin-top: 0.8em !important;
+  margin-bottom: 0.8em !important;
+  display: block !important;
+}
+.report-html-content a {
+  color: #2563eb !important;
+  text-decoration: underline !important;
 }
 </style>

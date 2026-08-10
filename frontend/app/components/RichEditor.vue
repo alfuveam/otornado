@@ -22,18 +22,38 @@
       </button>
     </div>
 
-    <!-- Editor Content Container (Simulate Paper) -->
-    <div class="flex-1 overflow-y-auto bg-gray-200 p-4 sm:p-8 flex justify-center items-start">
+    <!-- Editor Content Container (Simulate Paper Sheet) -->
+    <div class="flex-1 overflow-auto bg-gray-200 p-4 sm:p-8 flex justify-center items-start">
       <div 
-        class="w-full paginated-bg"
+        class="paper-sheet shrink-0 shadow-md border border-gray-200 box-border bg-white rounded-sm transition-all duration-300 flex flex-col"
         :style="{ 
+          width: paperDimensions.width,
+          minWidth: paperDimensions.width,
           maxWidth: paperDimensions.width,
+          height: paperDimensions.height,
           minHeight: paperDimensions.height,
-          '--page-height': paperDimensions.height 
+          maxHeight: paperDimensions.height,
+          padding: '20mm'
         }"
       >
+        <!-- Paper Running Section Header -->
+        <div v-if="sectionTitle || pageTitle" class="border-b border-gray-200 pb-2 mb-4 flex justify-between items-center text-xs font-bold text-[#003366] uppercase tracking-wider select-none shrink-0">
+          <div class="flex items-center gap-1.5 min-w-0">
+            <span class="bg-blue-100 text-[#003366] px-2 py-0.5 rounded font-extrabold text-[11px] truncate">
+              {{ sectionTitle || pageTitle || 'Seção' }}
+            </span>
+            <span v-if="subSectionTitle" class="text-blue-700 font-bold truncate">
+              &rsaquo; {{ subSectionTitle }}
+            </span>
+            <span v-if="pageTitle && pageTitle !== sectionTitle" class="text-gray-500 font-normal truncate">
+              &rsaquo; {{ pageTitle }}
+            </span>
+          </div>
+          <span class="text-gray-400 text-[10px] font-mono shrink-0 ml-2">Página {{ pageIndex + 1 }} de {{ totalPages }}</span>
+        </div>
+
         <!-- Editor Content -->
-        <editor-content v-if="editor" :editor="editor" class="w-full outline-none text-gray-800 prose max-w-none prose-blue" />
+        <editor-content v-if="editor" :editor="editor" class="w-full outline-none text-gray-800 flex-1" />
       </div>
     </div>
   </div>
@@ -43,7 +63,7 @@
 import { useEditor, EditorContent } from '@tiptap/vue-3'
 import StarterKit from '@tiptap/starter-kit'
 import Image from '@tiptap/extension-image'
-import { watch, onBeforeUnmount } from 'vue'
+import { watch, onBeforeUnmount, computed, ref, nextTick } from 'vue'
 
 const props = defineProps({
   modelValue: {
@@ -53,12 +73,30 @@ const props = defineProps({
   paperSize: {
     type: String,
     default: 'a4',
+  },
+  sectionTitle: {
+    type: String,
+    default: '',
+  },
+  subSectionTitle: {
+    type: String,
+    default: '',
+  },
+  pageTitle: {
+    type: String,
+    default: '',
+  },
+  pageIndex: {
+    type: Number,
+    default: 0,
+  },
+  totalPages: {
+    type: Number,
+    default: 1,
   }
 })
 
-const emit = defineEmits(['update:modelValue'])
-
-import { computed } from 'vue'
+const emit = defineEmits(['update:modelValue', 'overflow', 'merge-previous'])
 
 const paperSizesMap = {
   a4: { width: '210mm', height: '297mm' },
@@ -71,6 +109,72 @@ const paperDimensions = computed(() => {
   return paperSizesMap[props.paperSize] || paperSizesMap['a4']
 })
 
+const isSplitting = ref(false)
+
+const checkPageOverflow = () => {
+  if (isSplitting.value || !editor.value) return
+  const editorEl = document.querySelector('.ProseMirror')
+  if (!editorEl) return
+
+  // Medir dinamicamente 100mm em pixels para considerar a resolução do monitor
+  const tempEl = document.createElement('div')
+  tempEl.style.height = '100mm'
+  tempEl.style.position = 'absolute'
+  tempEl.style.visibility = 'hidden'
+  document.body.appendChild(tempEl)
+  const mmToPx = tempEl.getBoundingClientRect().height / 100
+  document.body.removeChild(tempEl)
+
+  if (mmToPx === 0) return
+
+  const currentPaperMap = paperSizesMap[props.paperSize] || paperSizesMap['a4']
+  const totalHeightMm = parseFloat(currentPaperMap.height)
+  
+  // Altura útil do papel descontando margem superior (20mm), margem inferior (20mm) e cabeçalho (~15mm)
+  const marginOffsetMm = 55 // 40mm padding + 15mm header/spacing
+  const availableContentHeightPx = Math.max(100, (totalHeightMm - marginOffsetMm) * mmToPx)
+
+  const children = Array.from(editorEl.children)
+  if (children.length <= 1) return
+
+  const editorRect = editorEl.getBoundingClientRect()
+  const editorTop = editorRect.top
+
+  let splitIndex = -1
+  for (let i = 0; i < children.length; i++) {
+    const child = children[i]
+    if (!(child instanceof HTMLElement)) continue
+
+    const childRect = child.getBoundingClientRect()
+    const childBottom = childRect.bottom - editorTop
+
+    if (childBottom > availableContentHeightPx) {
+      splitIndex = i
+      break
+    }
+  }
+
+  // Se houver estouro a partir de algum elemento após o primeiro
+  if (splitIndex > 0) {
+    isSplitting.value = true
+
+    const keepChildren = children.slice(0, splitIndex)
+    const overflowChildren = children.slice(splitIndex)
+
+    const keepHtml = keepChildren.map(el => el.outerHTML).join('')
+    const overflowHtml = overflowChildren.map(el => el.outerHTML).join('')
+
+    emit('overflow', {
+      keepHtml,
+      overflowHtml
+    })
+
+    setTimeout(() => {
+      isSplitting.value = false
+    }, 400)
+  }
+}
+
 const editor = useEditor({
   extensions: [
     StarterKit,
@@ -80,8 +184,21 @@ const editor = useEditor({
     })
   ],
   content: props.modelValue,
+  editorProps: {
+    handleKeyDown: (view, event) => {
+      if (event.key === 'Backspace') {
+        const { selection } = view.state
+        if (selection.empty && selection.from === 1) {
+          emit('merge-previous')
+          return true
+        }
+      }
+      return false
+    }
+  },
   onUpdate: () => {
     emit('update:modelValue', editor.value.getHTML())
+    nextTick(checkPageOverflow)
   },
 })
 
@@ -111,6 +228,75 @@ const addImage = () => {
 .ProseMirror {
   outline: none;
   white-space: pre-wrap;
+  padding: 0 !important;
+  color: #1f2937 !important;
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif !important;
+  font-size: 1.05rem !important;
+  line-height: 1.75 !important;
+  word-wrap: break-word !important;
+  overflow-wrap: break-word !important;
+  box-sizing: border-box !important;
+}
+
+.ProseMirror p {
+  margin-top: 0.5em !important;
+  margin-bottom: 0.8em !important;
+}
+.ProseMirror h1 {
+  font-size: 2em !important;
+  font-weight: 800 !important;
+  color: #003366 !important;
+  margin-top: 0.8em !important;
+  margin-bottom: 0.4em !important;
+  line-height: 1.2 !important;
+}
+.ProseMirror h2 {
+  font-size: 1.5em !important;
+  font-weight: 700 !important;
+  color: #003366 !important;
+  margin-top: 1em !important;
+  margin-bottom: 0.5em !important;
+  line-height: 1.3 !important;
+}
+.ProseMirror h3 {
+  font-size: 1.25em !important;
+  font-weight: 600 !important;
+  color: #003366 !important;
+  margin-top: 1em !important;
+  margin-bottom: 0.5em !important;
+}
+.ProseMirror ul {
+  list-style-type: disc !important;
+  padding-left: 1.5em !important;
+  margin-top: 0.5em !important;
+  margin-bottom: 0.8em !important;
+}
+.ProseMirror ol {
+  list-style-type: decimal !important;
+  padding-left: 1.5em !important;
+  margin-top: 0.5em !important;
+  margin-bottom: 0.8em !important;
+}
+.ProseMirror li {
+  margin-bottom: 0.25em !important;
+}
+.ProseMirror strong {
+  font-weight: 700 !important;
+  color: #111827 !important;
+}
+.ProseMirror em {
+  font-style: italic !important;
+}
+.ProseMirror blockquote {
+  border-left: 4px solid #003366 !important;
+  padding-left: 1rem !important;
+  margin-top: 1rem !important;
+  margin-bottom: 1rem !important;
+  font-style: italic !important;
+  color: #4b5563 !important;
+  background-color: #f8fafc !important;
+  padding-top: 0.5rem !important;
+  padding-bottom: 0.5rem !important;
 }
 .ProseMirror p.is-editor-empty:first-child::before {
   content: attr(data-placeholder);
@@ -128,22 +314,8 @@ const addImage = () => {
   box-shadow: 0 1px 3px rgba(0,0,0,0.12);
 }
 
-.paginated-bg {
-  background-color: transparent;
-  background-image: repeating-linear-gradient(
-    to bottom,
-    white 0,
-    white calc(var(--page-height) - 2px),
-    #d1d5db calc(var(--page-height) - 1px),
-    #e5e7eb var(--page-height),
-    #e5e7eb calc(var(--page-height) + 19px),
-    #d1d5db calc(var(--page-height) + 20px)
-  );
-  box-shadow: 0 4px 6px rgba(0,0,0,0.1);
-}
-
-/* Add padding inside to simulate page margins so text doesn't hit the absolute edges */
-.ProseMirror {
-  padding: 20mm !important;
+.paper-sheet {
+  background-color: #ffffff;
 }
 </style>
+

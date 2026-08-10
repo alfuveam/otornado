@@ -2,6 +2,7 @@ package main
 
 import (
 	"log"
+	"os"
 
 	"otornado-backend/internal/auth"
 	"otornado-backend/internal/database"
@@ -23,8 +24,10 @@ func main() {
 	app := fiber.New()
 
 	app.Use(cors.New(cors.Config{
-		AllowOrigins: "*",
-		AllowHeaders: "Origin, Content-Type, Accept, Authorization",
+		AllowOrigins:     "https://otornado.com.br, http://otornado.com.br, http://localhost:3001, http://127.0.0.1:3001",
+		AllowHeaders:     "Origin, Content-Type, Accept, Authorization, X-Requested-With",
+		AllowMethods:     "GET, POST, HEAD, PUT, DELETE, PATCH, OPTIONS",
+		AllowCredentials: true,
 	}))
 
 	// Auth Routes
@@ -42,6 +45,10 @@ func main() {
 	// Protected Routes
 	app.Get("/api/auth/me", jwtMiddleware, handlers.AuthMeHandler)
 	app.Get("/api/reports/me", jwtMiddleware, handlers.GetMyReportsHandler)
+
+	// Public single report lookup
+	app.Get("/api/reports/:id", handlers.GetReportByIDHandler)
+
 	app.Post("/api/generate", jwtMiddleware, handlers.GenerateReportHandler)
 	app.Post("/api/reports", jwtMiddleware, handlers.SaveReportHandler)
 	app.Put("/api/reports/:id", jwtMiddleware, handlers.UpdateReportHandler)

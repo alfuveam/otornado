@@ -1,7 +1,7 @@
 <template>
   <div class="min-h-screen bg-gray-50 flex flex-col font-sans">
     <!-- NOAA Style Header -->
-    <header class="bg-[#003366] text-white shadow-md">
+    <header class="bg-[#003366] text-white shadow-md no-print">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row justify-between items-center gap-4">
         <div class="flex items-center gap-3 w-full justify-center sm:justify-start sm:w-auto">
           <div class="w-12 h-12 bg-white rounded-full flex items-center justify-center text-[#003366] font-bold text-xl border-2 border-yellow-500 shadow-sm cursor-pointer overflow-hidden p-1 shrink-0" @click="router.push('/')">
@@ -39,7 +39,7 @@
     </main>
 
     <!-- Footer -->
-    <footer class="bg-[#002244] text-blue-200 py-6 text-center text-xs mt-auto">
+    <footer class="bg-[#002244] text-blue-200 py-6 text-center text-xs mt-auto no-print">
       <p>&copy; 2026 O tornado. Uso estritamente acadêmico.</p>
     </footer>
 
