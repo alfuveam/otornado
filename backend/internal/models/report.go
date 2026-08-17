@@ -21,6 +21,8 @@ type Report struct {
 	Description string    `json:"description"`
 	PublishText string    `json:"publishText"`
 	IsPublic    bool      `gorm:"default:false" json:"isPublic"`
+	IsBlocked   bool      `gorm:"default:false" json:"isBlocked"`
+	BlockReason string    `gorm:"default:''" json:"blockReason"`
 
 	CreatedByID string    `gorm:"type:uuid" json:"createdById"`
 	CreatedBy   User      `gorm:"foreignKey:CreatedByID" json:"createdBy"`

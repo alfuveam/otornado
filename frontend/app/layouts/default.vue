@@ -13,10 +13,15 @@
           </div>
         </div>
         <div class="flex items-center gap-4 w-full justify-center sm:justify-end sm:w-auto">
+          <NuxtLink v-if="canModerate" to="/admin" class="bg-yellow-500 hover:bg-yellow-600 text-slate-900 px-3 py-1.5 rounded font-bold text-xs transition-colors shadow-sm flex items-center gap-1.5 uppercase">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg>
+            Moderação
+          </NuxtLink>
+
           <NuxtLink v-if="isAuthenticated" to="/dashboard" class="text-blue-200 hover:text-white font-medium text-sm">
             Meu Painel
           </NuxtLink>
-          
+
           <button v-if="!isAuthenticated" @click="loginWithGoogle" class="bg-white text-[#003366] hover:bg-gray-100 px-4 py-2 rounded font-bold text-sm transition-colors shadow-sm flex items-center gap-2 uppercase">
             <svg class="w-4 h-4 shrink-0" fill="currentColor" viewBox="0 0 24 24"><path d="M21.35,11.1H12.18V13.83H18.69C18.36,17.64 15.19,19.27 12.19,19.27C8.36,19.27 5,16.25 5,12C5,7.9 8.2,4.73 12.2,4.73C15.29,4.73 17.1,6.7 17.1,6.7L19,4.72C19,4.72 16.56,2 12.1,2C6.42,2 2.03,6.8 2.03,12C2.03,17.05 6.16,22 12.25,22C17.6,22 21.5,18.33 21.5,12.91C21.5,11.76 21.35,11.1 21.35,11.1V11.1Z" /></svg>
             Entrar
@@ -40,7 +45,7 @@
 
     <!-- Footer -->
     <footer class="bg-[#002244] text-blue-200 py-6 text-center text-xs mt-auto no-print">
-      <p>&copy; 2026 O tornado. Uso estritamente acadêmico.</p>
+      <p>&copy; 2026 O tornado. Uso estritamente acadômico.</p>
     </footer>
 
 
@@ -49,7 +54,7 @@
 
 <script setup>
 const router = useRouter()
-const { isAuthenticated, loginWithGoogle, logout, fetchUser } = useAuth()
+const { isAuthenticated, canModerate, loginWithGoogle, logout, fetchUser } = useAuth()
 
 // Tenta buscar o usuário no cliente caso o token já exista
 onMounted(() => {

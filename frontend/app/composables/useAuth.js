@@ -36,11 +36,17 @@ export const useAuth = () => {
   }
 
   const isAuthenticated = computed(() => !!token.value)
+  const isAdmin = computed(() => user.value?.role === 3)
+  const isCommunityManager = computed(() => user.value?.role === 2)
+  const canModerate = computed(() => user.value?.role === 3 || user.value?.role === 2)
 
   return {
     token,
     user,
     isAuthenticated,
+    isAdmin,
+    isCommunityManager,
+    canModerate,
     loginWithGoogle,
     logout,
     fetchUser

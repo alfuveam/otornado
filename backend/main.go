@@ -2,15 +2,15 @@ package main
 
 import (
 	"log"
-	"os"
 
 	"otornado-backend/internal/auth"
 	"otornado-backend/internal/database"
 	"otornado-backend/internal/handlers"
+	"otornado-backend/internal/models"
 
+	jwtware "github.com/gofiber/contrib/jwt"
 	"github.com/gofiber/fiber/v2"
 	"github.com/gofiber/fiber/v2/middleware/cors"
-	jwtware "github.com/gofiber/contrib/jwt"
 	"github.com/joho/godotenv"
 )
 
@@ -35,6 +35,7 @@ func main() {
 
 	// Public Report Routes
 	app.Get("/api/reports/public", handlers.GetPublicReportsHandler)
+	app.Get("/api/reports/:id", handlers.GetReportByIDHandler)
 	app.Post("/api/improve", handlers.ImproveContentHandler)
 
 	// JWT Middleware for protected routes
@@ -42,17 +43,28 @@ func main() {
 		SigningKey: jwtware.SigningKey{Key: auth.JWTSecret},
 	})
 
-	// Protected Routes
-	app.Get("/api/auth/me", jwtMiddleware, handlers.AuthMeHandler)
-	app.Get("/api/reports/me", jwtMiddleware, handlers.GetMyReportsHandler)
+	// Protected Group (Requires JWT + Active non-blocked user)
+	apiProtected := app.Group("/api", jwtMiddleware, handlers.CheckActiveUserMiddleware)
 
-	// Public single report lookup
-	app.Get("/api/reports/:id", handlers.GetReportByIDHandler)
+	// Protected Routes for users
+	apiProtected.Get("/auth/me", handlers.AuthMeHandler)
+	apiProtected.Get("/reports/me", handlers.GetMyReportsHandler)
 
-	app.Post("/api/generate", jwtMiddleware, handlers.GenerateReportHandler)
-	app.Post("/api/reports", jwtMiddleware, handlers.SaveReportHandler)
-	app.Put("/api/reports/:id", jwtMiddleware, handlers.UpdateReportHandler)
-	app.Delete("/api/reports/:id", jwtMiddleware, handlers.DeleteReportHandler)
+	apiProtected.Post("/generate", handlers.GenerateReportHandler)
+	apiProtected.Post("/reports", handlers.SaveReportHandler)
+	apiProtected.Put("/reports/:id", handlers.UpdateReportHandler)
+	apiProtected.Delete("/reports/:id", handlers.DeleteReportHandler)
+
+	// Admin / Moderation Routes (Accessible by admin and community_manager)
+	modGroup := apiProtected.Group("/admin", handlers.RequireRoleMiddleware(models.RoleAdmin, models.RoleCommunityManager))
+	modGroup.Get("/users", handlers.GetAdminUsersHandler)
+	modGroup.Patch("/users/:id/block", handlers.BlockUserHandler)
+	modGroup.Get("/reports", handlers.GetAdminReportsHandler)
+	modGroup.Patch("/reports/:id/block", handlers.BlockReportHandler)
+
+	// Admin-only Routes (Only admin can change user roles)
+	adminOnlyGroup := apiProtected.Group("/admin", handlers.RequireRoleMiddleware(models.RoleAdmin))
+	adminOnlyGroup.Patch("/users/:id/role", handlers.UpdateUserRoleHandler)
 
 	log.Println("Server running on port 8101")
 	log.Fatal(app.Listen(":8101"))

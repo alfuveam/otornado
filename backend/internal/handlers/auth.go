@@ -49,7 +49,7 @@ func AuthGoogleVerifyHandler(c *fiber.Ctx) error {
 			Email:      googleUser.Email,
 			Provider:   "google",
 			ProviderID: googleUser.Sub,
-			Role:       "user",
+			Role:       models.RoleUser,
 		}
 		if err := database.DB.Create(&user).Error; err != nil {
 			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to create user"})

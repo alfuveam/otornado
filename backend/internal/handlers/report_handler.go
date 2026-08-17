@@ -57,9 +57,15 @@ func SaveReportHandler(c *fiber.Ctx) error {
 
 func GetPublicReportsHandler(c *fiber.Ctx) error {
 	var reports []models.Report
-	if err := database.DB.Preload("CreatedBy").Preload("Pages", func(db *gorm.DB) *gorm.DB {
-		return db.Order("page_order ASC")
-	}).Where("is_public = ?", true).Order("created_at desc").Find(&reports).Error; err != nil {
+	if err := database.DB.
+		Preload("CreatedBy").
+		Preload("Pages", func(db *gorm.DB) *gorm.DB {
+			return db.Order("page_order ASC")
+		}).
+		Joins("LEFT JOIN users ON users.id = reports.created_by_id").
+		Where("reports.is_public = ? AND reports.is_blocked = ? AND (users.is_blocked = ? OR users.hide_pdfs_when_blocked = ?)", true, false, false, false).
+		Order("reports.created_at desc").
+		Find(&reports).Error; err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to fetch reports"})
 	}
 
@@ -76,6 +82,13 @@ func GetReportByIDHandler(c *fiber.Ctx) error {
 		return db.Order("page_order ASC")
 	}).First(&report, "id = ?", reportID).Error; err != nil {
 		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "Report not found"})
+	}
+
+	if report.IsBlocked {
+		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "Este boletim foi bloqueado pela moderação."})
+	}
+	if report.CreatedBy.IsBlocked && report.CreatedBy.HidePDFsWhenBlocked {
+		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "Os boletins deste autor não estão disponíveis."})
 	}
 
 	return c.JSON(report)
