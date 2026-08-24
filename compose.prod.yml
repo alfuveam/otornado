@@ -7,7 +7,7 @@ services:
     restart: always
     environment:
       - DOMAIN=otornado.com
-      - API_URL=https://api.otornado.com/api
+      - API_URL=https://api.otornado.com/v1
       - FRONTEND_URL=https://otornado.com
     ports:
       - "8101:8101"
@@ -20,7 +20,7 @@ services:
     restart: always
     environment:
       - DOMAIN=otornado.com
-      - NUXT_PUBLIC_API_BASE_URL=https://api.otornado.com/api
+      - NUXT_PUBLIC_API_BASE_URL=https://api.otornado.com/v1
       - NUXT_PUBLIC_GOOGLE_CLIENT_ID=${NUXT_PUBLIC_GOOGLE_CLIENT_ID}
     ports:
       - "3001:3001"

@@ -31,12 +31,12 @@ func main() {
 	}))
 
 	// Auth Routes
-	app.Post("/api/auth/google/verify", handlers.AuthGoogleVerifyHandler)
+	app.Post("/v1/auth/google/verify", handlers.AuthGoogleVerifyHandler)
 
 	// Public Report Routes
-	app.Get("/api/reports/public", handlers.GetPublicReportsHandler)
-	app.Get("/api/reports/:id", handlers.GetReportByIDHandler)
-	app.Post("/api/improve", handlers.ImproveContentHandler)
+	app.Get("/v1/reports/public", handlers.GetPublicReportsHandler)
+	app.Get("/v1/reports/:id", handlers.GetReportByIDHandler)
+	app.Post("/v1/improve", handlers.ImproveContentHandler)
 
 	// JWT Middleware for protected routes
 	jwtMiddleware := jwtware.New(jwtware.Config{
@@ -44,7 +44,7 @@ func main() {
 	})
 
 	// Protected Group (Requires JWT + Active non-blocked user)
-	apiProtected := app.Group("/api", jwtMiddleware, handlers.CheckActiveUserMiddleware)
+	apiProtected := app.Group("/v1", jwtMiddleware, handlers.CheckActiveUserMiddleware)
 
 	// Protected Routes for users
 	apiProtected.Get("/auth/me", handlers.AuthMeHandler)
