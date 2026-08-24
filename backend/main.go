@@ -7,6 +7,7 @@ import (
 	"otornado-backend/internal/database"
 	"otornado-backend/internal/handlers"
 	"otornado-backend/internal/models"
+	elninoservice "otornado-backend/internal/services/elnino"
 
 	jwtware "github.com/gofiber/contrib/jwt"
 	"github.com/gofiber/fiber/v2"
@@ -20,6 +21,9 @@ func main() {
 
 	// Conecta ao banco de dados
 	database.Connect()
+
+	// Inicia rotina de sincronização em segundo plano do El Niño (NOAA + Notícias)
+	elninoservice.StartBackgroundSync()
 
 	app := fiber.New()
 
@@ -37,6 +41,11 @@ func main() {
 	app.Get("/v1/reports/public", handlers.GetPublicReportsHandler)
 	app.Get("/v1/reports/:id", handlers.GetReportByIDHandler)
 	app.Post("/v1/improve", handlers.ImproveContentHandler)
+
+	// Public El Niño & ENOS Routes
+	app.Get("/v1/elnino/status", handlers.GetElNinoStatusHandler)
+	app.Get("/v1/elnino/news", handlers.GetElNinoNewsHandler)
+	app.Post("/v1/elnino/sync", handlers.SyncElNinoHandler)
 
 	// JWT Middleware for protected routes
 	jwtMiddleware := jwtware.New(jwtware.Config{
