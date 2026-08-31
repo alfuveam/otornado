@@ -40,6 +40,7 @@ func main() {
 	// Public Report Routes
 	app.Get("/v1/reports/public", handlers.GetPublicReportsHandler)
 	app.Get("/v1/reports/:id", handlers.GetReportByIDHandler)
+	app.Get("/v1/templates", handlers.GetTemplatesHandler)
 	app.Post("/v1/improve", handlers.ImproveContentHandler)
 
 	// Public El Niño & ENOS Routes
@@ -58,6 +59,10 @@ func main() {
 	// Protected Routes for users
 	apiProtected.Get("/auth/me", handlers.AuthMeHandler)
 	apiProtected.Get("/reports/me", handlers.GetMyReportsHandler)
+	apiProtected.Post("/templates", handlers.CreateTemplateHandler)
+	apiProtected.Post("/templates/:id/use", handlers.UseTemplateHandler)
+	apiProtected.Put("/templates/:id", handlers.UpdateTemplateHandler)
+	apiProtected.Delete("/templates/:id", handlers.DeleteTemplateHandler)
 
 	apiProtected.Post("/generate", handlers.GenerateReportHandler)
 	apiProtected.Post("/reports", handlers.SaveReportHandler)

@@ -47,10 +47,10 @@
     <main v-else class="flex-1 flex flex-col items-center w-full px-4 py-8">
       
       <!-- Document Header Metadata Card -->
-      <div class="bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-8 no-print w-full max-w-[210mm] box-border">
+		<div class="bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-8 no-print w-full box-border" :style="{ maxWidth: reportWidth }">
         <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-gray-100 pb-4 mb-4">
           <div>
-            <span class="text-xs font-bold text-gray-400 uppercase tracking-widest block mb-1">Boletim Meteorológico Oficial</span>
+			<span class="text-xs font-bold text-gray-400 uppercase tracking-widest block mb-1">{{ documentTypeLabel }} Meteorológico Oficial</span>
             <h1 class="text-2xl sm:text-3xl font-extrabold text-[#003366]">{{ report.title || 'Boletim Sem Título' }}</h1>
           </div>
           <div class="text-left md:text-right shrink-0">
@@ -80,7 +80,7 @@
           v-for="(page, index) in displayPages" 
           :key="page.id || index"
           class="report-page bg-white rounded-lg shadow-md border border-gray-200 transition-shadow hover:shadow-lg relative overflow-hidden print:shadow-none print:border-none print:p-0 print:m-0 print:rounded-none shrink-0 box-border"
-          style="width: 210mm; min-width: 210mm; min-height: 297mm; padding: 20mm; box-sizing: border-box;"
+		  :style="reportPageStyle"
         >
           <!-- Running Section Header (displayed on web page and print/PDF) -->
           <div class="text-xs font-bold text-[#003366] uppercase tracking-wider mb-4 pb-2 border-b border-gray-200 flex justify-between items-center select-none">
@@ -129,6 +129,16 @@ const displayPages = computed(() => {
   const text = report.value.publishText || report.value.description || '<p>Sem conteúdo registrado neste boletim.</p>'
   return [{ id: 'default-page', title: 'Conteúdo Principal', content: text, pageOrder: 0 }]
 })
+
+const reportWidth = computed(() => `${report.value?.paperWidthMm || 210}mm`)
+const reportPageStyle = computed(() => ({
+  width: reportWidth.value,
+  minWidth: reportWidth.value,
+  minHeight: `${report.value?.paperHeightMm || 297}mm`,
+  padding: '20mm',
+  boxSizing: 'border-box'
+}))
+const documentTypeLabel = computed(() => ({ boletim: 'Boletim', relatorio: 'Relatório', alerta: 'Alerta' })[report.value?.documentType] || 'Boletim')
 
 const triggerPrint = () => {
   if (typeof window !== 'undefined') {

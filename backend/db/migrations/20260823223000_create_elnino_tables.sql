@@ -1,3 +1,5 @@
+-- +goose Up
+-- +goose StatementBegin
 -- Migration: Create El Niño Indices and News tables
 CREATE TABLE IF NOT EXISTS el_nino_indices (
     id SERIAL PRIMARY KEY,
@@ -33,3 +35,10 @@ CREATE TABLE IF NOT EXISTS el_nino_news (
 );
 
 CREATE INDEX IF NOT EXISTS idx_el_nino_news_published_at ON el_nino_news(published_at DESC);
+-- +goose StatementEnd
+
+-- +goose Down
+-- +goose StatementBegin
+DROP TABLE IF EXISTS el_nino_indices;
+DROP TABLE IF EXISTS el_nino_news;
+-- +goose StatementEnd

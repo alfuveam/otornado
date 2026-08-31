@@ -16,8 +16,13 @@
       </div>
     </div>
 
+    <div class="flex border-b border-gray-200 mb-5 gap-1">
+      <button @click="activeTab = 'reports'" :class="['px-4 py-2 text-sm font-bold border-b-2', activeTab === 'reports' ? 'border-[#003366] text-[#003366]' : 'border-transparent text-gray-500 hover:text-gray-800']">Meus boletins</button>
+      <button @click="activeTab = 'templates'; fetchTemplates()" :class="['px-4 py-2 text-sm font-bold border-b-2', activeTab === 'templates' ? 'border-[#003366] text-[#003366]' : 'border-transparent text-gray-500 hover:text-gray-800']">Modelos da comunidade</button>
+    </div>
+
     <!-- Lista de Relatórios -->
-    <div>
+    <div v-if="activeTab === 'reports'">
       <div v-if="pending" class="flex justify-center py-12">
         <div class="animate-spin h-8 w-8 border-4 border-[#003366] border-t-transparent rounded-full"></div>
       </div>
@@ -33,6 +38,7 @@
             <tr>
               <th class="px-6 py-3">Data</th>
               <th class="px-6 py-3">Título</th>
+		      <th class="px-6 py-3 text-center">Tipo</th>
               <th class="px-6 py-3 text-center">Público</th>
               <th class="px-6 py-3 text-center">Ações</th>
             </tr>
@@ -41,6 +47,10 @@
             <tr v-for="r in reports" :key="r.id" class="border-b border-gray-100 hover:bg-gray-50">
               <td class="px-6 py-3 whitespace-nowrap">{{ formatDate(r.createdAt) }}</td>
               <td class="px-6 py-3 font-medium text-gray-900">{{ r.title || 'Sem Título' }}</td>
+		      <td class="px-6 py-3 text-center">
+		        <span v-if="r.templateId" class="px-2 py-1 bg-violet-100 text-violet-800 rounded text-xs font-bold" title="Criado a partir de um modelo">TEXTO FINAL (MODELO)</span>
+		        <span v-else class="px-2 py-1 bg-blue-100 text-blue-800 rounded text-xs font-bold">TEXTO FINAL</span>
+		      </td>
               <td class="px-6 py-3 text-center">
                 <span v-if="r.isPublic" class="px-2 py-1 bg-green-100 text-green-800 rounded text-xs font-bold">SIM</span>
                 <span v-else class="px-2 py-1 bg-gray-100 text-gray-800 rounded text-xs font-bold">NÃO</span>
@@ -53,6 +63,37 @@
             </tr>
           </tbody>
         </table>
+      </div>
+    </div>
+
+    <!-- Biblioteca de modelos, disponível somente dentro do painel autenticado -->
+    <div v-else>
+      <div class="mb-5">
+        <h3 class="text-lg font-bold text-[#003366]">Modelos da comunidade</h3>
+        <p class="text-sm text-gray-600 mt-1">Busque pelo assunto ou pelo texto do padrão e crie uma cópia que você poderá editar livremente.</p>
+      </div>
+      <form @submit.prevent="fetchTemplates" class="flex gap-2 mb-6">
+        <input v-model="templateQuery" type="search" placeholder="Buscar no título, descrição ou conteúdo..." class="flex-1 rounded border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+        <button class="bg-[#003366] hover:bg-[#002244] text-white px-4 py-2 rounded font-bold text-sm">Buscar</button>
+      </form>
+      <div v-if="templatesPending" class="flex justify-center py-12"><div class="animate-spin h-8 w-8 border-4 border-[#003366] border-t-transparent rounded-full"></div></div>
+      <div v-else-if="templatesError" class="bg-red-50 text-red-700 p-4 rounded border border-red-200">Não foi possível carregar os modelos.</div>
+      <div v-else-if="templates.length === 0" class="text-center py-12 bg-white rounded shadow-sm border border-gray-200 text-gray-500">Nenhum modelo encontrado.</div>
+      <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+        <article v-for="template in templates" :key="template.id" class="bg-white border border-gray-200 rounded-lg shadow-sm p-5 flex flex-col gap-3">
+		  <template v-if="editingTemplate === template.id">
+			<input v-model="templateForm.title" class="w-full border border-gray-300 rounded px-2 py-1 font-bold text-[#003366]" placeholder="Nome do modelo" />
+			<textarea v-model="templateForm.description" class="w-full border border-gray-300 rounded px-2 py-1 text-sm text-gray-900 bg-white" rows="3" placeholder="Descrição"></textarea>
+			<label class="text-xs text-gray-600">Atualizar conteúdo usando meu texto final:
+			  <select v-model="templateForm.reportId" class="mt-1 w-full border border-gray-300 rounded px-2 py-1 text-sm bg-white"><option value="">Manter conteúdo atual</option><option v-for="report in reports" :key="report.id" :value="report.id">{{ report.title || 'Sem título' }}</option></select>
+			</label>
+			<div class="flex gap-2"><button @click="updateTemplate(template)" class="bg-[#003366] text-white px-3 py-1.5 rounded text-xs font-bold">Salvar alterações</button><button @click="editingTemplate = null" class="text-gray-600 text-xs font-bold">Cancelar</button></div>
+		  </template>
+		  <template v-else><div><h4 class="font-bold text-[#003366] text-lg">{{ template.title }}</h4><p class="text-sm text-gray-600 mt-1 whitespace-pre-line">{{ template.description || 'Modelo sem descrição.' }}</p></div></template>
+          <div class="text-xs text-gray-500 mt-auto">Por {{ template.createdBy?.name || 'Comunidade' }} · {{ template.pages?.length || 0 }} página(s)</div>
+		  <template v-if="editingTemplate !== template.id"><button @click="useTemplate(template)" :disabled="creatingTemplate === template.id" class="bg-[#003366] hover:bg-[#002244] disabled:opacity-60 text-white px-3 py-2 rounded font-bold text-xs uppercase">{{ creatingTemplate === template.id ? 'Criando...' : 'Usar este modelo' }}</button>
+		  <div v-if="template.createdById === user?.id" class="flex gap-3 text-xs font-bold"><button @click="startTemplateEdit(template)" class="text-blue-600 hover:underline">Editar / atualizar</button><button @click="deleteTemplate(template)" class="text-red-600 hover:underline">Excluir</button></div></template>
+        </article>
       </div>
     </div>
 
@@ -88,6 +129,14 @@ const router = useRouter()
 const reports = ref([])
 const pending = ref(true)
 const error = ref(null)
+const activeTab = ref('reports')
+const templates = ref([])
+const templateQuery = ref('')
+const templatesPending = ref(false)
+const templatesError = ref(null)
+const creatingTemplate = ref(null)
+const editingTemplate = ref(null)
+const templateForm = ref({ title: '', description: '', reportId: '' })
 
 const isSettingsOpen = ref(false)
 const apiProvider = useLocalStorage('tornado-provider', 'gemini')
@@ -147,6 +196,56 @@ const deleteReport = async (id) => {
     fetchMyReports()
   } catch (err) {
     alert("Erro ao excluir: " + err.message)
+  }
+}
+
+const fetchTemplates = async () => {
+  templatesPending.value = true
+  templatesError.value = null
+  try {
+    templates.value = await $fetch(`${apiBase}/templates`, { query: templateQuery.value.trim() ? { q: templateQuery.value.trim() } : undefined })
+  } catch (err) {
+    templatesError.value = err
+  } finally {
+    templatesPending.value = false
+  }
+}
+
+const useTemplate = async (template) => {
+  creatingTemplate.value = template.id
+  try {
+    const report = await $fetch(`${apiBase}/templates/${template.id}/use`, { method: 'POST', headers: { Authorization: `Bearer ${token.value}` } })
+    router.push(`/editor/${report.id}`)
+  } catch (err) {
+    alert(err?.data?.error || 'Não foi possível criar o boletim a partir do modelo.')
+  } finally {
+    creatingTemplate.value = null
+  }
+}
+
+const startTemplateEdit = (template) => {
+  editingTemplate.value = template.id
+  templateForm.value = { title: template.title, description: template.description || '', reportId: '' }
+}
+
+const updateTemplate = async (template) => {
+  if (!templateForm.value.title.trim()) return alert('Informe o nome do modelo.')
+  try {
+    await $fetch(`${apiBase}/templates/${template.id}`, { method: 'PUT', headers: { Authorization: `Bearer ${token.value}` }, body: templateForm.value })
+    editingTemplate.value = null
+    await fetchTemplates()
+  } catch (err) {
+    alert(err?.data?.error || 'Não foi possível atualizar o modelo.')
+  }
+}
+
+const deleteTemplate = async (template) => {
+  if (!confirm(`Excluir o modelo “${template.title}”? Esta ação não pode ser desfeita.`)) return
+  try {
+    await $fetch(`${apiBase}/templates/${template.id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token.value}` } })
+    await fetchTemplates()
+  } catch (err) {
+    alert(err?.data?.error || 'Não foi possível excluir o modelo.')
   }
 }
 

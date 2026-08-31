@@ -47,6 +47,18 @@ func SaveReportHandler(c *fiber.Ctx) error {
 	// Set author from context
 	userID := auth.GetUserIDFromContext(c)
 	req.CreatedByID = userID
+	if req.DocumentType == "" {
+		req.DocumentType = "boletim"
+	}
+	if req.PaperWidthMM == 0 {
+		req.PaperWidthMM = 210
+	}
+	if req.PaperHeightMM == 0 {
+		req.PaperHeightMM = 297
+	}
+	if req.PaperWidthMM < 50 || req.PaperWidthMM > 1000 || req.PaperHeightMM < 50 || req.PaperHeightMM > 1000 {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "As dimensões devem estar entre 50 e 1000 mm"})
+	}
 
 	if err := database.DB.Create(&req).Error; err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to save report"})
@@ -98,7 +110,7 @@ func GetMyReportsHandler(c *fiber.Ctx) error {
 	userID := auth.GetUserIDFromContext(c)
 
 	var reports []models.Report
-	
+
 	// Fetch reports created by user OR where user is in editors
 	// GORM raw query for many2many lookup
 	if err := database.DB.Preload("CreatedBy").Preload("Pages", func(db *gorm.DB) *gorm.DB {
@@ -146,6 +158,15 @@ func UpdateReportHandler(c *fiber.Ctx) error {
 	}
 	// isPublic is boolean, we should just update it as parsed
 	report.IsPublic = req.IsPublic
+	if req.DocumentType != "" {
+		report.DocumentType = req.DocumentType
+	}
+	if req.PaperWidthMM >= 50 && req.PaperWidthMM <= 1000 {
+		report.PaperWidthMM = req.PaperWidthMM
+	}
+	if req.PaperHeightMM >= 50 && req.PaperHeightMM <= 1000 {
+		report.PaperHeightMM = req.PaperHeightMM
+	}
 
 	if err := database.DB.Save(&report).Error; err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to update report"})

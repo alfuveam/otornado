@@ -74,6 +74,10 @@ const props = defineProps({
     type: String,
     default: 'a4',
   },
+	customPaperDimensions: {
+	  type: Object,
+	  default: null,
+	},
   sectionTitle: {
     type: String,
     default: '',
@@ -106,7 +110,8 @@ const paperSizesMap = {
 }
 
 const paperDimensions = computed(() => {
-  return paperSizesMap[props.paperSize] || paperSizesMap['a4']
+	if (props.customPaperDimensions?.width && props.customPaperDimensions?.height) return props.customPaperDimensions
+	return paperSizesMap[props.paperSize] || paperSizesMap['a4']
 })
 
 const isSplitting = ref(false)
@@ -127,8 +132,9 @@ const checkPageOverflow = () => {
 
   if (mmToPx === 0) return
 
-  const currentPaperMap = paperSizesMap[props.paperSize] || paperSizesMap['a4']
-  const totalHeightMm = parseFloat(currentPaperMap.height)
+  // Use the persisted custom dimensions too; otherwise page splitting would
+  // still behave as A4 after opening a template-derived document.
+  const totalHeightMm = parseFloat(paperDimensions.value.height)
   
   // Altura útil do papel descontando margem superior (20mm), margem inferior (20mm) e cabeçalho (~15mm)
   const marginOffsetMm = 55 // 40mm padding + 15mm header/spacing
@@ -318,4 +324,3 @@ const addImage = () => {
   background-color: #ffffff;
 }
 </style>
-

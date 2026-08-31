@@ -18,6 +18,9 @@
         </div>
       </div>
       <div class="flex items-center gap-2 sm:gap-3 w-full sm:w-auto justify-end">
+		<button @click="createTemplate" :disabled="creatingTemplate || !report.id" class="bg-violet-600 hover:bg-violet-700 disabled:opacity-50 px-3 sm:px-4 py-2 rounded text-xs sm:text-sm font-bold uppercase w-full sm:w-auto justify-center">
+		  {{ creatingTemplate ? 'Publicando...' : 'Publicar como modelo' }}
+		</button>
         <button @click="generatePDF" :disabled="compiling" class="bg-green-600 hover:bg-green-700 text-white px-3 sm:px-4 py-2 rounded text-xs sm:text-sm font-bold uppercase transition-colors shadow-sm flex items-center gap-2 w-full sm:w-auto justify-center">
           <svg v-if="compiling" class="animate-spin h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
           <svg v-else class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
@@ -27,7 +30,7 @@
           <span class="sm:hidden">PDF</span>
         </button>
         <button @click="forceSave" class="bg-blue-600 hover:bg-blue-700 px-3 sm:px-4 py-2 rounded text-xs sm:text-sm font-bold uppercase w-full sm:w-auto justify-center">
-          Salvar
+          Salvar texto final
         </button>
       </div>
     </header>
@@ -295,6 +298,7 @@
           <RichEditor 
             v-model="report.pages[selectedPageIndex].content" 
             :paper-size="selectedPaperSize" 
+			:custom-paper-dimensions="currentPaperDimensions"
             :section-title="report.pages[selectedPageIndex].sectionTitle"
             :sub-section-title="report.pages[selectedPageIndex].subSectionTitle"
             :page-title="report.pages[selectedPageIndex].title"
@@ -332,7 +336,7 @@
 
       <!-- Right (Preview Panel - HTML & PDF) -->
       <aside class="w-full md:w-[400px] lg:flex-1 bg-gray-50 flex flex-col min-h-[500px] md:min-h-0">
-        <div class="p-3 border-b border-gray-200 bg-gray-100 flex justify-between items-center shrink-0 flex-wrap gap-2">
+        <div class="p-3 border-b border-gray-200 bg-gray-100 flex flex-col items-stretch shrink-0 gap-2">
           <div class="flex items-center gap-1 bg-gray-200 p-0.5 rounded text-xs font-bold uppercase">
             <button 
               @click="previewMode = 'html'" 
@@ -348,13 +352,23 @@
             </button>
           </div>
           
-          <div class="flex items-center gap-3">
-            <select v-if="previewMode === 'pdf'" v-model="selectedPaperSize" class="text-xs border-gray-300 rounded text-gray-700 px-2 py-1 bg-white focus:outline-none focus:ring-1 focus:ring-blue-500">
-              <option value="a4">A4</option>
-              <option value="a5">A5</option>
-              <option value="letter">Carta (Letter)</option>
-              <option value="legal">Ofício (Legal)</option>
+          <div class="flex items-center gap-2 flex-wrap">
+            <select v-model="report.documentType" title="Tipo de documento" class="text-xs border-gray-300 rounded text-gray-700 px-2 py-1 bg-white">
+			  <option value="boletim">Boletim</option><option value="relatorio">Relatório</option><option value="alerta">Alerta</option>
+			</select>
+            <select v-model="selectedPaperSize" @change="applyPaperPreset" title="Formato do papel" class="text-xs border-gray-300 rounded text-gray-700 px-2 py-1 bg-white focus:outline-none focus:ring-1 focus:ring-blue-500">
+              <option value="a4">A4 — 210 × 297 mm</option>
+              <option value="a5">A5 — 148 × 210 mm</option>
+              <option value="letter">Carta — 215,9 × 279,4 mm</option>
+              <option value="legal">Ofício — 215,9 × 355,6 mm</option>
+			  <option value="custom">Personalizado</option>
             </select>
+			<label class="flex items-center gap-1 text-xs text-gray-600">Largura
+			  <input v-model.number="report.paperWidthMm" @input="selectedPaperSize = 'custom'" type="number" min="50" max="1000" step="0.1" title="Largura em milímetros" class="w-20 text-xs border-gray-300 rounded px-2 py-1 bg-white" /> mm
+			</label>
+			<label class="flex items-center gap-1 text-xs text-gray-600">Altura
+			  <input v-model.number="report.paperHeightMm" @input="selectedPaperSize = 'custom'" type="number" min="50" max="1000" step="0.1" title="Altura em milímetros" class="w-20 text-xs border-gray-300 rounded px-2 py-1 bg-white" /> mm
+			</label>
 
             <div class="flex items-center gap-2">
               <input type="checkbox" id="isPublic" v-model="report.isPublic" class="w-4 h-4 text-[#003366] rounded border-gray-300">
@@ -464,20 +478,25 @@ const saving = ref(false)
 const compiling = ref(false)
 const pdfDataUrl = ref(null)
 const previewMode = ref('html')
+const creatingTemplate = ref(false)
 
 const selectedPageIndex = ref(0)
 const loadingIA = ref(false)
 const selectedPaperSize = ref('a4')
 
 const paperSizesMap = {
-  a4: { width: '210mm', height: '297mm' },
-  a5: { width: '148mm', height: '210mm' },
-  letter: { width: '215.9mm', height: '279.4mm' },
-  legal: { width: '215.9mm', height: '355.6mm' }
+	  a4: { width: 210, height: 297 }, a5: { width: 148, height: 210 }, letter: { width: 215.9, height: 279.4 }, legal: { width: 215.9, height: 355.6 }
+}
+
+const syncPaperPreset = () => {
+	const width = Number(report.value.paperWidthMm)
+	const height = Number(report.value.paperHeightMm)
+	const preset = Object.entries(paperSizesMap).find(([, size]) => size.width === width && size.height === height)
+	selectedPaperSize.value = preset ? preset[0] : 'custom'
 }
 
 const currentPaperDimensions = computed(() => {
-  return paperSizesMap[selectedPaperSize.value] || paperSizesMap['a4']
+	return { width: `${report.value.paperWidthMm || 210}mm`, height: `${report.value.paperHeightMm || 297}mm` }
 })
 
 const pageSearchQuery = ref('')
@@ -564,6 +583,8 @@ const report = ref({
   description: '',
   publishText: '',
   isPublic: false,
+	  documentType: 'boletim', paperWidthMm: 210, paperHeightMm: 297,
+	  templateId: '',
   pages: [
     { title: 'Introdução', content: '<p>Comece a escrever...</p>', pageOrder: 0 }
   ]
@@ -617,6 +638,10 @@ const fetchReport = async () => {
     const found = allReports.find(r => r.id === reportId)
     if (found) {
       report.value = found
+		  report.value.documentType ||= 'boletim'
+		  report.value.paperWidthMm ||= 210
+		  report.value.paperHeightMm ||= 297
+		  syncPaperPreset()
       if (!report.value.pages || report.value.pages.length === 0) {
         report.value.pages = [{ title: 'Página 1', content: report.value.publishText || '', pageOrder: 0 }]
       }
@@ -629,6 +654,13 @@ const fetchReport = async () => {
   } finally {
     pending.value = false
   }
+}
+
+const applyPaperPreset = () => {
+	const preset = paperSizesMap[selectedPaperSize.value]
+	if (!preset) return
+	report.value.paperWidthMm = preset.width
+	report.value.paperHeightMm = preset.height
 }
 
 // Auto-save: Watch for deep changes in report and debounce 3 seconds
@@ -672,6 +704,29 @@ const forceSave = async () => {
     console.error("Auto-save failed", e)
   } finally {
     saving.value = false
+  }
+}
+
+const createTemplate = async () => {
+  if (!report.value.id) return
+  const title = window.prompt('Nome do modelo:', report.value.title)
+  if (title === null || !title.trim()) return
+  const description = window.prompt('Descrição para ajudar outras pessoas a encontrá-lo:', report.value.description || '')
+  if (description === null) return
+
+  creatingTemplate.value = true
+  try {
+    await forceSave()
+    await $fetch(`${apiBase}/templates`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token.value}` },
+      body: { reportId: report.value.id, title: title.trim(), description: description.trim() }
+    })
+    alert('Modelo publicado separadamente. Este boletim continua sendo o seu texto final editável.')
+  } catch (e) {
+    alert(e?.data?.error || 'Não foi possível publicar o modelo.')
+  } finally {
+    creatingTemplate.value = false
   }
 }
 
@@ -1407,7 +1462,7 @@ const generatePDF = async () => {
         scale: 2,
         useCORS: true
       },
-      jsPDF:        { unit: 'mm', format: selectedPaperSize.value, orientation: 'portrait' },
+		jsPDF:        { unit: 'mm', format: [report.value.paperWidthMm, report.value.paperHeightMm], orientation: 'portrait' },
       // Não usar "avoid-all": ele impede a quebra de parágrafos longos e
       // produz grandes áreas em branco antes de enviá-los à página seguinte.
       pagebreak:    { mode: ['css', 'legacy'], avoid: ['img', 'h1', 'h2', 'h3'] }
