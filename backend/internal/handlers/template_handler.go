@@ -40,7 +40,7 @@ func CreateTemplateHandler(c *fiber.Ctx) error {
 
 	userID := auth.GetUserIDFromContext(c)
 	var report models.Report
-	if err := database.DB.Preload("Pages", func(db *gorm.DB) *gorm.DB { return db.Order("page_order ASC") }).First(&report, "id = ?", req.ReportID).Error; err != nil {
+	if err := database.DB.Preload("Template").Preload("Pages", func(db *gorm.DB) *gorm.DB { return db.Order("page_order ASC") }).First(&report, "id = ?", req.ReportID).Error; err != nil {
 		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "Boletim não encontrado"})
 	}
 	if report.CreatedByID != userID {
@@ -54,7 +54,24 @@ func CreateTemplateHandler(c *fiber.Ctx) error {
 		pages[i] = models.ReportPage{Title: page.Title, SectionTitle: page.SectionTitle, SubSectionTitle: page.SubSectionTitle, Content: page.Content, PageOrder: page.PageOrder}
 		searchParts = append(searchParts, page.Title, page.SectionTitle, page.SubSectionTitle, page.Content)
 	}
-	template := models.Template{Title: req.Title, Description: strings.TrimSpace(req.Description), SourceReportID: report.ID, CreatedByID: userID, Pages: pages, SearchText: strings.Join(searchParts, " "), DocumentType: report.DocumentType, PaperWidthMM: report.PaperWidthMM, PaperHeightMM: report.PaperHeightMM}
+
+	// Combina as skills do modelo original (se houver) + as skills customizadas do boletim
+	var mergedSkills []models.TemplateSkill
+	if report.Template != nil && len(report.Template.Skills) > 0 {
+		mergedSkills = append(mergedSkills, report.Template.Skills...)
+	}
+	if len(report.CustomSkills) > 0 {
+		mergedSkills = append(mergedSkills, report.CustomSkills...)
+	}
+	if len(req.Skills) > 0 {
+		mergedSkills = append(mergedSkills, req.Skills...)
+	}
+
+	for _, skill := range mergedSkills {
+		searchParts = append(searchParts, skill.Name, skill.PromptText)
+	}
+
+	template := models.Template{Title: req.Title, Description: strings.TrimSpace(req.Description), Skills: mergedSkills, SourceReportID: report.ID, CreatedByID: userID, Pages: pages, SearchText: strings.Join(searchParts, " "), DocumentType: report.DocumentType, PaperWidthMM: report.PaperWidthMM, PaperHeightMM: report.PaperHeightMM}
 	if err := database.DB.Create(&template).Error; err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Não foi possível salvar o modelo"})
 	}
@@ -73,6 +90,7 @@ func UseTemplateHandler(c *fiber.Ctx) error {
 	}
 
 	userID := auth.GetUserIDFromContext(c)
+	// O boletim referencia o template (templateID). CustomSkills inicia vazio, sem duplicar as skills no banco!
 	report := models.Report{Title: fmt.Sprintf("Cópia de %s", template.Title), Description: template.Description, CreatedByID: userID, TemplateID: &template.ID, DocumentType: template.DocumentType, PaperWidthMM: template.PaperWidthMM, PaperHeightMM: template.PaperHeightMM}
 	if err := database.DB.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(&report).Error; err != nil {
@@ -109,6 +127,7 @@ func UpdateTemplateHandler(c *fiber.Ctx) error {
 		template.Title = title
 	}
 	template.Description = strings.TrimSpace(req.Description)
+	template.Skills = req.Skills
 
 	if req.ReportID != "" {
 		var report models.Report

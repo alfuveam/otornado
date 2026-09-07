@@ -18,6 +18,10 @@
         </div>
       </div>
       <div class="flex items-center gap-2 sm:gap-3 w-full sm:w-auto justify-end">
+        <button @click="isSkillsModalOpen = true" class="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-2 rounded text-xs sm:text-sm font-bold uppercase transition-colors shadow-sm flex items-center gap-1.5 w-full sm:w-auto justify-center" title="Gerenciar Skills de IA do Boletim">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+          Skills IA ({{ availableSkills.length }})
+        </button>
 		<button @click="createTemplate" :disabled="creatingTemplate || !report.id" class="bg-violet-600 hover:bg-violet-700 disabled:opacity-50 px-3 sm:px-4 py-2 rounded text-xs sm:text-sm font-bold uppercase w-full sm:w-auto justify-center">
 		  {{ creatingTemplate ? 'Publicando...' : 'Publicar como modelo' }}
 		</button>
@@ -443,8 +447,67 @@
     </div>
 
     <ClientOnly>
-      <AiSelectionHelper />
+      <AiSelectionHelper :skills="availableSkills" />
     </ClientOnly>
+
+    <!-- Modal de Gerenciamento de Skills do Boletim -->
+    <div v-if="isSkillsModalOpen" class="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50">
+      <div class="bg-white rounded-lg shadow-xl w-full max-w-lg mx-4 flex flex-col max-h-[90vh]">
+        <div class="flex justify-between items-center p-4 border-b">
+          <div class="flex items-center gap-2">
+            <svg class="w-5 h-5 text-violet-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+            <h3 class="text-lg font-bold text-[#003366]">Skills de IA do Boletim</h3>
+          </div>
+          <button @click="isSkillsModalOpen = false" class="text-gray-500 hover:text-gray-700">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+          </button>
+        </div>
+        
+        <div class="p-4 flex-1 overflow-y-auto space-y-4">
+          <p class="text-xs text-gray-600">
+            Skills ativas para este boletim. Você pode adicionar skills adicionais sem alterar o modelo original.
+          </p>
+          
+          <!-- Skills herdadas do Modelo (somente leitura) -->
+          <div v-if="report.template && report.template.skills && report.template.skills.length > 0" class="space-y-2">
+            <h4 class="text-xs font-bold text-violet-900 uppercase tracking-wider">Skills Herdadas do Modelo ({{ report.template.title }})</h4>
+            <div v-for="(sk, sIdx) in report.template.skills" :key="`tpl-${sIdx}`" class="bg-gray-50 border border-gray-200 rounded p-2.5 text-xs space-y-1">
+              <div class="flex justify-between items-center">
+                <span class="font-bold text-gray-800">⚡ {{ sk.name || `Skill #${sIdx + 1}` }}</span>
+                <span class="px-1.5 py-0.5 bg-violet-100 text-violet-800 rounded text-[10px] font-bold">Do Modelo</span>
+              </div>
+              <p class="text-gray-600 italic whitespace-pre-line text-[11px]">{{ sk.promptText }}</p>
+            </div>
+          </div>
+
+          <!-- Skills Adicionais do Boletim (editáveis) -->
+          <div class="space-y-2">
+            <h4 class="text-xs font-bold text-[#003366] uppercase tracking-wider">Skills Adicionais deste Boletim</h4>
+            <div v-if="!report.customSkills || report.customSkills.length === 0" class="text-center py-4 bg-gray-50 border border-dashed border-gray-300 rounded text-xs text-gray-500">
+              Nenhuma skill adicional adicionada especificamente para este boletim.
+            </div>
+            
+            <div v-for="(sk, sIdx) in (report.customSkills || [])" :key="`custom-${sIdx}`" class="bg-violet-50/60 border border-violet-200 rounded p-3 text-xs space-y-1.5">
+              <div class="flex justify-between items-center gap-2">
+                <input v-model="sk.name" class="flex-1 font-bold border border-gray-300 rounded px-2 py-1 text-xs text-violet-950 bg-white" placeholder="Nome da Skill (ex: Tom Formal)" />
+                <button @click="removeReportSkill(sIdx)" class="text-red-600 hover:text-red-800 text-xs font-bold px-1.5 py-0.5 bg-white border border-gray-200 rounded">Remover</button>
+              </div>
+              <textarea v-model="sk.promptText" rows="3" class="w-full border border-gray-300 rounded px-2 py-1 text-xs bg-white text-gray-800" placeholder="Instruções para a IA enviadas antes da solicitação..."></textarea>
+            </div>
+            
+            <button @click="addReportSkill" class="w-full py-2 bg-violet-100 hover:bg-violet-200 text-violet-800 rounded font-bold text-xs border border-violet-300 border-dashed flex items-center justify-center gap-1">
+              + Adicionar Skill Adicional ao Boletim
+            </button>
+          </div>
+        </div>
+
+        <div class="p-4 border-t bg-gray-50 flex justify-end gap-2 rounded-b-lg">
+          <button @click="saveSkillsAndClose" class="px-4 py-2 bg-[#003366] text-white rounded font-bold text-sm hover:bg-blue-900">
+            Salvar Alterações
+          </button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -707,6 +770,36 @@ const forceSave = async () => {
   }
 }
 
+const isSkillsModalOpen = ref(false)
+
+const availableSkills = computed(() => {
+  const templateSkills = report.value?.template?.skills || []
+  const customSkills = report.value?.customSkills || []
+  return [...templateSkills, ...customSkills]
+})
+
+const addReportSkill = () => {
+  if (!report.value.customSkills) {
+    report.value.customSkills = []
+  }
+  report.value.customSkills.push({
+    id: Date.now().toString(),
+    name: '',
+    promptText: ''
+  })
+}
+
+const removeReportSkill = (idx) => {
+  if (report.value.customSkills) {
+    report.value.customSkills.splice(idx, 1)
+  }
+}
+
+const saveSkillsAndClose = async () => {
+  isSkillsModalOpen.value = false
+  await forceSave()
+}
+
 const createTemplate = async () => {
   if (!report.value.id) return
   const title = window.prompt('Nome do modelo:', report.value.title)
@@ -720,9 +813,14 @@ const createTemplate = async () => {
     await $fetch(`${apiBase}/templates`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token.value}` },
-      body: { reportId: report.value.id, title: title.trim(), description: description.trim() }
+      body: { 
+        reportId: report.value.id, 
+        title: title.trim(), 
+        description: description.trim(),
+        skills: availableSkills.value
+      }
     })
-    alert('Modelo publicado separadamente. Este boletim continua sendo o seu texto final editável.')
+    alert('Modelo publicado separadamente com suas skills. Este boletim continua sendo o seu texto final editável.')
   } catch (e) {
     alert(e?.data?.error || 'Não foi possível publicar o modelo.')
   } finally {

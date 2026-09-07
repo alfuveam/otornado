@@ -11,10 +11,11 @@ import (
 )
 
 type ImproveRequest struct {
-	Provider string `json:"provider"`
-	APIKey   string `json:"apiKey"`
-	Text     string `json:"text"`
-	Prompt   string `json:"prompt"`
+	Provider     string `json:"provider"`
+	APIKey       string `json:"apiKey"`
+	Text         string `json:"text"`
+	Prompt       string `json:"prompt"`
+	SystemPrompt string `json:"systemPrompt"`
 }
 
 type ImproveResponse struct {
@@ -35,6 +36,9 @@ func ImproveContentHandler(c *fiber.Ctx) error {
 	}
 
 	systemPrompt := "You are a helpful AI assistant. Your task is to process the following text according to the user's prompt. Do NOT wrap the result in JSON or markdown code blocks unless requested. Just return the processed text."
+	if req.SystemPrompt != "" {
+		systemPrompt = fmt.Sprintf("%s\n\nActive Skill Instructions:\n%s", systemPrompt, req.SystemPrompt)
+	}
 	userContent := fmt.Sprintf("User Prompt: %s\n\nText to process:\n%s", req.Prompt, req.Text)
 
 	var result string

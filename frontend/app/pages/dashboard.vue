@@ -83,13 +83,42 @@
         <article v-for="template in templates" :key="template.id" class="bg-white border border-gray-200 rounded-lg shadow-sm p-5 flex flex-col gap-3">
 		  <template v-if="editingTemplate === template.id">
 			<input v-model="templateForm.title" class="w-full border border-gray-300 rounded px-2 py-1 font-bold text-[#003366]" placeholder="Nome do modelo" />
-			<textarea v-model="templateForm.description" class="w-full border border-gray-300 rounded px-2 py-1 text-sm text-gray-900 bg-white" rows="3" placeholder="Descrição"></textarea>
+			<textarea v-model="templateForm.description" class="w-full border border-gray-300 rounded px-2 py-1 text-sm text-gray-900 bg-white" rows="2" placeholder="Descrição"></textarea>
+			
+			<!-- Edição de Skills do Modelo -->
+			<div class="border border-violet-200 bg-violet-50/50 rounded p-2.5 space-y-2">
+			  <div class="flex justify-between items-center">
+				<label class="text-xs font-bold text-violet-900 uppercase">Skills da IA (Prompts Pré-definidos)</label>
+				<button type="button" @click="addSkillToForm" class="text-xs font-bold bg-violet-600 hover:bg-violet-700 text-white px-2 py-0.5 rounded">+ Nova Skill</button>
+			  </div>
+			  <div v-if="templateForm.skills.length === 0" class="text-xs text-gray-500 italic">Nenhuma skill configurada para este modelo.</div>
+			  <div v-for="(sk, sIdx) in templateForm.skills" :key="sIdx" class="bg-white border border-violet-200 rounded p-2 text-xs space-y-1">
+				<div class="flex justify-between items-center gap-1">
+				  <input v-model="sk.name" class="flex-1 font-bold border border-gray-300 rounded px-1.5 py-0.5 text-xs text-violet-950" placeholder="Nome da skill (ex: Tom Formal)" />
+				  <button type="button" @click="removeSkillFromForm(sIdx)" class="text-red-500 hover:text-red-700 text-xs font-bold px-1">✕</button>
+				</div>
+				<textarea v-model="sk.promptText" rows="2" class="w-full border border-gray-300 rounded px-1.5 py-0.5 text-xs bg-white text-gray-800" placeholder="Instruções para a IA enviadas antes do prompt..."></textarea>
+			  </div>
+			</div>
+
 			<label class="text-xs text-gray-600">Atualizar conteúdo usando meu texto final:
 			  <select v-model="templateForm.reportId" class="mt-1 w-full border border-gray-300 rounded px-2 py-1 text-sm bg-white"><option value="">Manter conteúdo atual</option><option v-for="report in reports" :key="report.id" :value="report.id">{{ report.title || 'Sem título' }}</option></select>
 			</label>
 			<div class="flex gap-2"><button @click="updateTemplate(template)" class="bg-[#003366] text-white px-3 py-1.5 rounded text-xs font-bold">Salvar alterações</button><button @click="editingTemplate = null" class="text-gray-600 text-xs font-bold">Cancelar</button></div>
 		  </template>
-		  <template v-else><div><h4 class="font-bold text-[#003366] text-lg">{{ template.title }}</h4><p class="text-sm text-gray-600 mt-1 whitespace-pre-line">{{ template.description || 'Modelo sem descrição.' }}</p></div></template>
+		  <template v-else>
+			<div>
+			  <h4 class="font-bold text-[#003366] text-lg">{{ template.title }}</h4>
+			  <p class="text-sm text-gray-600 mt-1 whitespace-pre-line">{{ template.description || 'Modelo sem descrição.' }}</p>
+			  
+			  <!-- Badges de Skills -->
+			  <div v-if="template.skills && template.skills.length > 0" class="mt-2.5 flex flex-wrap gap-1">
+				<span v-for="(sk, sIdx) in template.skills" :key="sIdx" class="px-2 py-0.5 bg-violet-100 text-violet-800 rounded text-[11px] font-bold border border-violet-200" :title="sk.promptText">
+				  ⚡ {{ sk.name || `Skill #${sIdx + 1}` }}
+				</span>
+			  </div>
+			</div>
+		  </template>
           <div class="text-xs text-gray-500 mt-auto">Por {{ template.createdBy?.name || 'Comunidade' }} · {{ template.pages?.length || 0 }} página(s)</div>
 		  <template v-if="editingTemplate !== template.id"><button @click="useTemplate(template)" :disabled="creatingTemplate === template.id" class="bg-[#003366] hover:bg-[#002244] disabled:opacity-60 text-white px-3 py-2 rounded font-bold text-xs uppercase">{{ creatingTemplate === template.id ? 'Criando...' : 'Usar este modelo' }}</button>
 		  <div v-if="template.createdById === user?.id" class="flex gap-3 text-xs font-bold"><button @click="startTemplateEdit(template)" class="text-blue-600 hover:underline">Editar / atualizar</button><button @click="deleteTemplate(template)" class="text-red-600 hover:underline">Excluir</button></div></template>
@@ -118,84 +147,44 @@ definePageMeta({
   middleware: [
     function () {
       const { isAuthenticated } = useAuth()
-      if (!isAuthenticated.value) return navigateTo('/')
+      if (!isAuthenticated.value) return navigateTo('/login')
     }
   ]
 })
 
-const { user, token } = useAuth()
 const router = useRouter()
+const { user, token } = useAuth()
+const config = useRuntimeConfig()
+const apiBase = import.meta.server ? (config.apiBaseUrl || config.public.apiBaseUrl) : config.public.apiBaseUrl
 
-const reports = ref([])
-const pending = ref(true)
-const error = ref(null)
 const activeTab = ref('reports')
-const templates = ref([])
-const templateQuery = ref('')
-const templatesPending = ref(false)
-const templatesError = ref(null)
-const creatingTemplate = ref(null)
-const editingTemplate = ref(null)
-const templateForm = ref({ title: '', description: '', reportId: '' })
-
 const isSettingsOpen = ref(false)
 const apiProvider = useLocalStorage('tornado-provider', 'gemini')
 const apiKey = useLocalStorage('tornado-apikey', '')
 
-const config = useRuntimeConfig()
-const apiBase = config.public.apiBaseUrl
+const reports = ref([])
+const pending = ref(true)
+const error = ref(null)
 
-const fetchMyReports = async () => {
+const templates = ref([])
+const templatesPending = ref(false)
+const templatesError = ref(null)
+const templateQuery = ref('')
+const creatingTemplate = ref(null)
+const editingTemplate = ref(null)
+const templateForm = ref({ title: '', description: '', skills: [], reportId: '' })
+
+const fetchReports = async () => {
   pending.value = true
+  error.value = null
   try {
-    const data = await $fetch(`${apiBase}/reports/me`, {
+    reports.value = await $fetch(`${apiBase}/reports/me`, {
       headers: { Authorization: `Bearer ${token.value}` }
     })
-    reports.value = data
-  } catch (e) {
-    error.value = e
+  } catch (err) {
+    error.value = err
   } finally {
     pending.value = false
-  }
-}
-
-onMounted(() => {
-  fetchMyReports()
-})
-
-const formatDate = (dateString) => {
-  if (!dateString) return ''
-  const date = new Date(dateString)
-  return new Intl.DateTimeFormat('pt-BR', {
-    timeZone: 'America/Sao_Paulo',
-    day: '2-digit', month: '2-digit', year: 'numeric',
-    hour: '2-digit', minute: '2-digit'
-  }).format(date)
-}
-
-const toggleVisibility = async (r) => {
-  try {
-    await $fetch(`${apiBase}/reports/${r.id}`, {
-      method: 'PUT',
-      headers: { Authorization: `Bearer ${token.value}` },
-      body: { isPublic: !r.isPublic }
-    })
-    fetchMyReports()
-  } catch (err) {
-    alert("Erro ao alterar visibilidade: " + err.message)
-  }
-}
-
-const deleteReport = async (id) => {
-  if (!confirm('Tem certeza que deseja excluir este boletim?')) return
-  try {
-    await $fetch(`${apiBase}/reports/${id}`, {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${token.value}` }
-    })
-    fetchMyReports()
-  } catch (err) {
-    alert("Erro ao excluir: " + err.message)
   }
 }
 
@@ -223,9 +212,26 @@ const useTemplate = async (template) => {
   }
 }
 
+const addSkillToForm = () => {
+  templateForm.value.skills.push({
+    id: Date.now().toString(),
+    name: '',
+    promptText: ''
+  })
+}
+
+const removeSkillFromForm = (idx) => {
+  templateForm.value.skills.splice(idx, 1)
+}
+
 const startTemplateEdit = (template) => {
   editingTemplate.value = template.id
-  templateForm.value = { title: template.title, description: template.description || '', reportId: '' }
+  templateForm.value = {
+    title: template.title,
+    description: template.description || '',
+    skills: JSON.parse(JSON.stringify(template.skills || [])),
+    reportId: ''
+  }
 }
 
 const updateTemplate = async (template) => {
@@ -249,9 +255,44 @@ const deleteTemplate = async (template) => {
   }
 }
 
+const toggleVisibility = async (r) => {
+  try {
+    await $fetch(`${apiBase}/reports/${r.id}`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${token.value}` },
+      body: { isPublic: !r.isPublic }
+    })
+    r.isPublic = !r.isPublic
+  } catch (err) {
+    alert(err?.data?.error || 'Não foi possível alterar a visibilidade.')
+  }
+}
+
+const deleteReport = async (id) => {
+  if (!confirm('Excluir este boletim? Esta ação não pode ser desfeita.')) return
+  try {
+    await $fetch(`${apiBase}/reports/${id}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token.value}` }
+    })
+    reports.value = reports.value.filter(r => r.id !== id)
+  } catch (err) {
+    alert(err?.data?.error || 'Não foi possível excluir o boletim.')
+  }
+}
+
+const formatDate = (dateStr) => {
+  if (!dateStr) return ''
+  return new Date(dateStr).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' })
+}
+
 const saveSettings = (config) => {
   apiProvider.value = config.provider
   apiKey.value = config.apiKey
   alert("Configurações salvas com sucesso!")
 }
+
+onMounted(() => {
+  fetchReports()
+})
 </script>

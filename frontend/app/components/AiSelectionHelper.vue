@@ -25,6 +25,43 @@
         </div>
         
         <div class="p-4 flex-1 overflow-y-auto">
+          <!-- Skills Selection (se houver skills no modelo/boletim) -->
+          <div v-if="skills && skills.length > 0" class="mb-4 bg-violet-50 border border-violet-200 rounded p-3">
+            <div class="flex justify-between items-center mb-2">
+              <label class="text-xs font-bold text-violet-900 uppercase tracking-wider flex items-center gap-1">
+                <svg class="w-4 h-4 text-violet-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"></path></svg>
+                Skills do Modelo (IA)
+              </label>
+              <div class="flex gap-2 text-[11px] font-bold">
+                <button type="button" @click="selectAllSkills" class="text-violet-700 hover:underline">Todas</button>
+                <span class="text-violet-300">|</span>
+                <button type="button" @click="clearSkills" class="text-gray-500 hover:underline">Nenhuma</button>
+              </div>
+            </div>
+            
+            <div class="flex flex-wrap gap-1.5">
+              <button
+                v-for="(s, idx) in skills"
+                :key="idx"
+                type="button"
+                @click="toggleSkill(idx)"
+                :class="[
+                  'px-2.5 py-1 rounded text-xs font-bold border transition-colors flex items-center gap-1.5 cursor-pointer',
+                  selectedSkillIds.includes(idx) 
+                    ? 'bg-violet-600 text-white border-violet-700 shadow-sm' 
+                    : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
+                ]"
+                :title="s.promptText"
+              >
+                <span>{{ s.name || `Skill #${idx + 1}` }}</span>
+                <span v-if="selectedSkillIds.includes(idx)" class="text-violet-200 text-[10px]">✓</span>
+              </button>
+            </div>
+            <p v-if="selectedSkillIds.length > 0" class="text-[11px] text-violet-700 mt-2 font-medium">
+              {{ selectedSkillIds.length }} skill(s) ativa(s) enviada(s) como contexto prévio.
+            </p>
+          </div>
+
           <div class="mb-4">
             <label class="block text-sm font-medium text-gray-700 mb-1">Conteúdo Selecionado</label>
             <div class="p-3 bg-gray-50 border rounded text-sm text-gray-600 max-h-32 overflow-y-auto">
@@ -73,6 +110,13 @@
 <script setup>
 import { ref, onMounted, onUnmounted } from 'vue'
 
+const props = defineProps({
+  skills: {
+    type: Array,
+    default: () => []
+  }
+})
+
 const showButton = ref(false)
 const buttonPosition = ref({ x: 0, y: 0 })
 const isModalOpen = ref(false)
@@ -82,6 +126,7 @@ const prompt = ref('')
 const isGenerating = ref(false)
 const savedRange = ref(null)
 const currentProvider = ref('')
+const selectedSkillIds = ref([])
 
 const config = useRuntimeConfig()
 const baseURL = import.meta.server ? (config.apiBaseUrl || config.public.apiBaseUrl) : config.public.apiBaseUrl
@@ -145,11 +190,37 @@ onUnmounted(() => {
   clearTimeout(debounceTimer)
 })
 
+const toggleSkill = (index) => {
+  const pos = selectedSkillIds.value.indexOf(index)
+  if (pos > -1) {
+    selectedSkillIds.value.splice(pos, 1)
+  } else {
+    selectedSkillIds.value.push(index)
+  }
+}
+
+const selectAllSkills = () => {
+  if (props.skills) {
+    selectedSkillIds.value = props.skills.map((_, idx) => idx)
+  }
+}
+
+const clearSkills = () => {
+  selectedSkillIds.value = []
+}
+
 const openModal = () => {
   isModalOpen.value = true
   showButton.value = false
   improvedText.value = ''
   prompt.value = ''
+  
+  // Por padrão, selecionar todas as skills do modelo
+  if (props.skills && props.skills.length > 0) {
+    selectedSkillIds.value = props.skills.map((_, idx) => idx)
+  } else {
+    selectedSkillIds.value = []
+  }
   
   const p = localStorage.getItem('tornado-provider') || 'gemini'
   if (p === 'gemini') currentProvider.value = 'Gemini'
@@ -181,12 +252,22 @@ const improveContent = async () => {
       return
     }
 
+    // Combina os prompts das skills ativas
+    let activeSkillsPrompt = ''
+    if (props.skills && selectedSkillIds.value.length > 0) {
+      const activeSkills = props.skills.filter((_, idx) => selectedSkillIds.value.includes(idx))
+      activeSkillsPrompt = activeSkills
+        .map(s => `[Skill: ${s.name || 'Personalizada'}]\n${s.promptText || ''}`)
+        .join('\n\n')
+    }
+
     const response = await $fetch('/improve', {
       baseURL: baseURL,
       method: 'POST',
       body: {
         text: selectedText.value,
         prompt: prompt.value,
+        systemPrompt: activeSkillsPrompt,
         provider: provider,
         apiKey: apiKey
       }
@@ -215,3 +296,4 @@ const replaceText = () => {
   }
 }
 </script>
+

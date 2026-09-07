@@ -25,16 +25,18 @@ type Report struct {
 	BlockReason string `gorm:"default:''" json:"blockReason"`
 	// TemplateID identifies a final document created from a community pattern.
 	// Empty means it was written from scratch.
-	TemplateID    *string `gorm:"type:uuid;index" json:"templateId"`
-	DocumentType  string  `gorm:"default:'boletim'" json:"documentType"`
-	PaperWidthMM  float64 `gorm:"default:210" json:"paperWidthMm"`
-	PaperHeightMM float64 `gorm:"default:297" json:"paperHeightMm"`
+	TemplateID    *string   `gorm:"type:uuid;index" json:"templateId"`
+	Template      *Template `gorm:"foreignKey:TemplateID" json:"template"`
+	DocumentType  string    `gorm:"default:'boletim'" json:"documentType"`
+	PaperWidthMM  float64   `gorm:"default:210" json:"paperWidthMm"`
+	PaperHeightMM float64   `gorm:"default:297" json:"paperHeightMm"`
 
 	CreatedByID string `gorm:"type:uuid" json:"createdById"`
 	CreatedBy   User   `gorm:"foreignKey:CreatedByID" json:"createdBy"`
 
-	Editors []User       `gorm:"many2many:report_editors;" json:"editors"`
-	Pages   []ReportPage `gorm:"foreignKey:ReportID;constraint:OnDelete:CASCADE;" json:"pages"`
+	Editors      []User          `gorm:"many2many:report_editors;" json:"editors"`
+	Pages        []ReportPage    `gorm:"foreignKey:ReportID;constraint:OnDelete:CASCADE;" json:"pages"`
+	CustomSkills []TemplateSkill `gorm:"column:custom_skills;type:jsonb;serializer:json" json:"customSkills"`
 
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`

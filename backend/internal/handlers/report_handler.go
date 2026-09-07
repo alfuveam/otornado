@@ -90,7 +90,7 @@ func GetReportByIDHandler(c *fiber.Ctx) error {
 		return c.Next()
 	}
 	var report models.Report
-	if err := database.DB.Preload("CreatedBy").Preload("Pages", func(db *gorm.DB) *gorm.DB {
+	if err := database.DB.Preload("CreatedBy").Preload("Template").Preload("Pages", func(db *gorm.DB) *gorm.DB {
 		return db.Order("page_order ASC")
 	}).First(&report, "id = ?", reportID).Error; err != nil {
 		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "Report not found"})
@@ -113,7 +113,7 @@ func GetMyReportsHandler(c *fiber.Ctx) error {
 
 	// Fetch reports created by user OR where user is in editors
 	// GORM raw query for many2many lookup
-	if err := database.DB.Preload("CreatedBy").Preload("Pages", func(db *gorm.DB) *gorm.DB {
+	if err := database.DB.Preload("CreatedBy").Preload("Template").Preload("Pages", func(db *gorm.DB) *gorm.DB {
 		return db.Order("page_order ASC")
 	}).
 		Joins("LEFT JOIN report_editors re ON re.report_id = reports.id").
@@ -166,6 +166,9 @@ func UpdateReportHandler(c *fiber.Ctx) error {
 	}
 	if req.PaperHeightMM >= 50 && req.PaperHeightMM <= 1000 {
 		report.PaperHeightMM = req.PaperHeightMM
+	}
+	if req.CustomSkills != nil {
+		report.CustomSkills = req.CustomSkills
 	}
 
 	if err := database.DB.Save(&report).Error; err != nil {
