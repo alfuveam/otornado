@@ -1,29 +1,60 @@
-version: '3.8'
+# Produção: sobe atrás do proxy_nginx (repo proxys_nginx), que alcança os
+# containers pelo nome na rede "otornado". As portas ficam só em 127.0.0.1
+# (para testar com curl no VPS); 8201/8202 não colidem com os outros projetos.
+# Variáveis em .env (copie de .env.example): docker compose -f compose.prod.yml --env-file .env up -d
 
 services:
-  backend:
-    container_name: otornado_backend_prod
-    image: ghcr.io/alfuveam/otornado_backend:latest
+  db:
+    container_name: otornado_db_prod
+    image: postgres:15-alpine
     restart: always
     environment:
-      - DOMAIN=otornado.com
-      - API_URL=https://api.otornado.com/v1
-      - FRONTEND_URL=https://otornado.com
+      POSTGRES_USER: ${DATABASE_USER:?}
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:?}
+      POSTGRES_DB: ${DATABASE_NAME:?}
+    volumes:
+      - otornado_db_prod_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - otornado
+
+  backend:
+    container_name: otornado_backend_prod
+    image: ghcr.io/alfuveam/otornado/otornado_backend:latest
+    restart: always
+    environment:
+      DATABASE_HOST: db
+      DATABASE_PORT: "5432"
+      DATABASE_USER: ${DATABASE_USER:?}
+      DATABASE_PASSWORD: ${DATABASE_PASSWORD:?}
+      DATABASE_NAME: ${DATABASE_NAME:?}
+      JWT_SECRET: ${JWT_SECRET:?}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?}
+      CORS_ALLOWED_ORIGINS: https://otornado.com, https://www.otornado.com
     ports:
-      - "8101:8101"
+      - "127.0.0.1:8201:8201"
+    depends_on:
+      db:
+        condition: service_healthy
     networks:
       - otornado
 
   frontend:
     container_name: otornado_frontend_prod
-    image: ghcr.io/alfuveam/otornado_frontend:latest
+    image: ghcr.io/alfuveam/otornado/otornado_frontend:latest
     restart: always
     environment:
-      - DOMAIN=otornado.com
-      - NUXT_PUBLIC_API_BASE_URL=https://api.otornado.com/v1
-      - NUXT_PUBLIC_GOOGLE_CLIENT_ID=${NUXT_PUBLIC_GOOGLE_CLIENT_ID}
+      PORT: "8202"
+      # SSR fala direto com o backend pela rede interna; o navegador usa a URL pública.
+      NUXT_API_BASE_URL: http://otornado_backend_prod:8201/v1
+      NUXT_PUBLIC_API_BASE_URL: https://api.otornado.com/v1
+      NUXT_PUBLIC_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?}
     ports:
-      - "3001:3001"
+      - "127.0.0.1:8202:8202"
     depends_on:
       - backend
     networks:
@@ -32,3 +63,6 @@ services:
 networks:
   otornado:
     external: true
+
+volumes:
+  otornado_db_prod_data:

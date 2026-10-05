@@ -103,7 +103,34 @@ func GetReportByIDHandler(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "Os boletins deste autor não estão disponíveis."})
 	}
 
+	if !report.IsPublic && !canViewPrivateReport(auth.GetOptionalUserID(c), &report) {
+		// 404 para não confirmar que o id existe.
+		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "Report not found"})
+	}
+
 	return c.JSON(report)
+}
+
+// canViewPrivateReport: autor, editores e moderação.
+func canViewPrivateReport(userID string, report *models.Report) bool {
+	if userID == "" {
+		return false
+	}
+	if report.CreatedByID == userID {
+		return true
+	}
+
+	var user models.User
+	if err := database.DB.First(&user, "id = ?", userID).Error; err != nil || user.IsBlocked {
+		return false
+	}
+	if user.Role == models.RoleAdmin || user.Role == models.RoleCommunityManager {
+		return true
+	}
+
+	var count int64
+	database.DB.Table("report_editors").Where("report_id = ? AND user_id = ?", report.ID, userID).Count(&count)
+	return count > 0
 }
 
 func GetMyReportsHandler(c *fiber.Ctx) error {

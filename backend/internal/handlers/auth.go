@@ -3,6 +3,8 @@ package handlers
 import (
 	"encoding/json"
 	"net/http"
+	"net/url"
+	"os"
 
 	"otornado-backend/internal/auth"
 	"otornado-backend/internal/database"
@@ -23,19 +25,28 @@ func AuthGoogleVerifyHandler(c *fiber.Ctx) error {
 	}
 
 	// Verify token with Google API directly to avoid extra libraries
-	resp, err := http.Get("https://oauth2.googleapis.com/tokeninfo?id_token=" + req.Credential)
+	resp, err := http.Get("https://oauth2.googleapis.com/tokeninfo?id_token=" + url.QueryEscape(req.Credential))
 	if err != nil || resp.StatusCode != 200 {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "Invalid Google token"})
 	}
 	defer resp.Body.Close()
 
 	var googleUser struct {
-		Sub   string `json:"sub"`
-		Email string `json:"email"`
-		Name  string `json:"name"`
+		Sub           string `json:"sub"`
+		Email         string `json:"email"`
+		EmailVerified string `json:"email_verified"`
+		Name          string `json:"name"`
+		Aud           string `json:"aud"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&googleUser); err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to parse Google response"})
+	}
+
+	// O tokeninfo aceita token de QUALQUER app do Google; só o aud garante que
+	// ele foi emitido para o nosso client id.
+	clientID := os.Getenv("GOOGLE_CLIENT_ID")
+	if clientID == "" || googleUser.Aud != clientID || googleUser.Sub == "" || googleUser.EmailVerified != "true" {
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "Invalid Google token"})
 	}
 
 	// Check if user exists in DB

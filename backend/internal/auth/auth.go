@@ -1,18 +1,23 @@
 package auth
 
 import (
+	"log"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/golang-jwt/jwt/v5"
 )
 
-var JWTSecret = []byte(os.Getenv("JWT_SECRET"))
+var JWTSecret []byte
 
-func init() {
-	if len(JWTSecret) == 0 {
-		JWTSecret = []byte("super-secret-key-change-in-production")
+// Init reads JWT_SECRET; must run after godotenv.Load(), so it is not an init().
+func Init() {
+	JWTSecret = []byte(os.Getenv("JWT_SECRET"))
+	// Sem segredo, qualquer um conseguiria assinar um token (inclusive de admin).
+	if len(JWTSecret) < 32 {
+		log.Fatal("JWT_SECRET precisa estar definido com pelo menos 32 caracteres (gere com: openssl rand -hex 32)")
 	}
 }
 
@@ -32,5 +37,29 @@ func GetUserIDFromContext(c *fiber.Ctx) string {
 	user := c.Locals("user").(*jwt.Token)
 	claims := user.Claims.(jwt.MapClaims)
 	id := claims["user_id"].(string)
+	return id
+}
+
+// GetOptionalUserID returns the user ID from the Authorization header on public
+// routes, or "" when there is no valid token.
+func GetOptionalUserID(c *fiber.Ctx) string {
+	header := c.Get(fiber.HeaderAuthorization)
+	raw, ok := strings.CutPrefix(header, "Bearer ")
+	if !ok || raw == "" {
+		return ""
+	}
+
+	token, err := jwt.Parse(raw, func(t *jwt.Token) (interface{}, error) {
+		return JWTSecret, nil
+	}, jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}))
+	if err != nil || !token.Valid {
+		return ""
+	}
+
+	claims, ok := token.Claims.(jwt.MapClaims)
+	if !ok {
+		return ""
+	}
+	id, _ := claims["user_id"].(string)
 	return id
 }

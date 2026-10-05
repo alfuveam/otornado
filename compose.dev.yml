@@ -40,7 +40,7 @@ services:
       - API_URL=https://api.otornado.com.br/api
       - FRONTEND_URL=https://otornado.com.br
     ports:
-      - "8101:8101"
+      - "8201:8201"
     volumes:
       - ./backend:/app
       - /app/tmp # Ignora pasta tmp para o Air
@@ -58,9 +58,9 @@ services:
       - DOMAIN=otornado.com.br
       - NUXT_PUBLIC_API_BASE_URL=https://api.otornado.com.br/v1
       - NUXT_PUBLIC_GOOGLE_CLIENT_ID=${NUXT_PUBLIC_GOOGLE_CLIENT_ID}
-      - NUXT_PORT=3001
+      - NUXT_PORT=8202
     ports:
-      - "3001:3001"
+      - "8202:8202"
     volumes:
       - ./frontend:/app
       - /app/node_modules

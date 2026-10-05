@@ -2,6 +2,7 @@ package main
 
 import (
 	"log"
+	"os"
 
 	"otornado-backend/internal/auth"
 	"otornado-backend/internal/database"
@@ -19,6 +20,8 @@ func main() {
 	// Carrega variáveis de ambiente (pode ignorar erro se rodar pelo docker e já existirem)
 	_ = godotenv.Load()
 
+	auth.Init()
+
 	// Conecta ao banco de dados
 	database.Connect()
 
@@ -28,7 +31,7 @@ func main() {
 	app := fiber.New()
 
 	app.Use(cors.New(cors.Config{
-		AllowOrigins:     "https://otornado.com.br, http://otornado.com.br, http://localhost:3001, http://127.0.0.1:3001",
+		AllowOrigins:     allowedOrigins(),
 		AllowHeaders:     "Origin, Content-Type, Accept, Authorization, X-Requested-With",
 		AllowMethods:     "GET, POST, HEAD, PUT, DELETE, PATCH, OPTIONS",
 		AllowCredentials: true,
@@ -80,6 +83,19 @@ func main() {
 	adminOnlyGroup := apiProtected.Group("/admin", handlers.RequireRoleMiddleware(models.RoleAdmin))
 	adminOnlyGroup.Patch("/users/:id/role", handlers.UpdateUserRoleHandler)
 
-	log.Println("Server running on port 8101")
-	log.Fatal(app.Listen(":8101"))
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "8201"
+	}
+	log.Println("Server running on port " + port)
+	log.Fatal(app.Listen(":" + port))
+}
+
+// allowedOrigins lê CORS_ALLOWED_ORIGINS (lista separada por vírgula);
+// sem ela, só os endereços de desenvolvimento são aceitos.
+func allowedOrigins() string {
+	if origins := os.Getenv("CORS_ALLOWED_ORIGINS"); origins != "" {
+		return origins
+	}
+	return "https://otornado.com.br, http://localhost:8202, http://127.0.0.1:8202"
 }

@@ -118,7 +118,13 @@ const route = useRoute()
 const config = useRuntimeConfig()
 const baseURL = import.meta.server ? (config.apiBaseUrl || config.public.apiBaseUrl) : config.public.apiBaseUrl
 
-const { data: report, pending, error } = await useFetch(`/reports/${route.params.id}`, { baseURL })
+const { token } = useAuth()
+
+// O token deixa autor, editores e moderação abrirem boletins privados.
+const { data: report, pending, error } = await useFetch(`/reports/${route.params.id}`, {
+  baseURL,
+  headers: token.value ? { Authorization: `Bearer ${token.value}` } : {}
+})
 
 const displayPages = computed(() => {
   if (!report.value) return []

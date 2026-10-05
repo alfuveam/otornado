@@ -2,6 +2,8 @@ package handlers
 
 import (
 	"strconv"
+	"sync"
+	"time"
 
 	"otornado-backend/internal/database"
 	"otornado-backend/internal/models"
@@ -60,8 +62,24 @@ func GetElNinoNewsHandler(c *fiber.Ctx) error {
 	return c.JSON(news)
 }
 
+const manualSyncCooldown = 10 * time.Minute
+
+var (
+	syncMu         sync.Mutex
+	lastManualSync time.Time
+)
+
 // SyncElNinoHandler permite forçar a sincronização dos dados da NOAA e feeds
 func SyncElNinoHandler(c *fiber.Ctx) error {
+	// Rota pública: sem o limite, qualquer um dispararia NOAA + feeds em loop.
+	syncMu.Lock()
+	if time.Since(lastManualSync) < manualSyncCooldown {
+		syncMu.Unlock()
+		return c.JSON(fiber.Map{"message": "Dados sincronizados recentemente"})
+	}
+	lastManualSync = time.Now()
+	syncMu.Unlock()
+
 	go func() {
 		elninoservice.SyncNOAAIndices()
 		elninoservice.SyncNewsFeeds()
