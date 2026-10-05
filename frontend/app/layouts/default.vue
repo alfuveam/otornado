@@ -33,14 +33,14 @@
         </div>
       </div>
       <!-- Red Alert Banner (Link para a página de monitoramento) -->
-      <NuxtLink 
+      <!-- <NuxtLink 
         to="/el-nino" 
         class="block bg-[#B30000] hover:bg-[#8B0000] px-4 py-2 text-center text-xs font-bold tracking-wider shadow-inner text-white uppercase transition-colors flex items-center justify-center gap-2 group cursor-pointer"
       >
         <span class="inline-block w-2 h-2 rounded-full bg-yellow-400 animate-ping"></span>
         <span>Acompanhe as notícias e o monitoramento do El Niño no Brasil</span>
         <span class="text-yellow-300 group-hover:translate-x-1 transition-transform">&rarr;</span>
-      </NuxtLink>
+      </NuxtLink> -->
     </header>
 
     <!-- Main Content Area -->

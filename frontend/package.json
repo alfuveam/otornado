@@ -8,9 +8,18 @@
     "dev": "nuxt dev",
     "generate": "nuxt generate",
     "preview": "nuxt preview",
-    "postinstall": "nuxt prepare"
+    "postinstall": "nuxt prepare",
+    "build:mobile": "NUXT_MOBILE=1 NUXT_PUBLIC_API_BASE_URL=${MOBILE_API_URL:-https://api.otornado.com/v1} NUXT_PUBLIC_SITE_URL=${MOBILE_SITE_URL:-https://otornado.com} nuxt generate && cap sync",
+    "android": "cap open android",
+    "ios": "cap open ios"
   },
   "dependencies": {
+    "@capacitor/android": "^8.5.2",
+    "@capacitor/core": "^8.5.2",
+    "@capacitor/filesystem": "^8.1.4",
+    "@capacitor/ios": "^8.5.2",
+    "@capacitor/share": "^8.0.3",
+    "@capgo/capacitor-social-login": "^8.5.12",
     "@tiptap/extension-image": "^3.27.1",
     "@tiptap/starter-kit": "^3.27.1",
     "@tiptap/vue-3": "^3.27.1",
@@ -20,6 +29,8 @@
     "vue-router": "^4.3.0"
   },
   "devDependencies": {
-    "@nuxtjs/tailwindcss": "^6.11.4"
+    "@capacitor/cli": "^8.5.2",
+    "@nuxtjs/tailwindcss": "^6.11.4",
+    "typescript": "^5.9.3"
   }
 }

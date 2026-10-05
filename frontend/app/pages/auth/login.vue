@@ -11,8 +11,17 @@
         <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-[#003366]"></div>
       </div>
       
+      <!-- No app: login nativo (o botão web do Google não funciona em WebView) -->
+      <button
+        v-if="isNative"
+        @click="loginNative"
+        :disabled="loading"
+        class="w-full border border-gray-300 rounded px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+      >
+        Entrar com Google
+      </button>
       <!-- Google Sign In Button Container -->
-      <div id="google-btn-container" class="flex justify-center min-h-[40px]"></div>
+      <div v-else id="google-btn-container" class="flex justify-center min-h-[40px]"></div>
       
       <div class="mt-6 border-t border-gray-100 pt-4">
         <NuxtLink to="/" class="text-sm text-[#003366] hover:underline">
@@ -31,8 +40,10 @@ const { token, fetchUser } = useAuth()
 const config = useRuntimeConfig()
 const apiBase = config.public.apiBaseUrl
 const loading = ref(false)
+const { isNative, getGoogleIdToken } = useNativeApp()
 
 onMounted(() => {
+  if (isNative) return
   // Carrega o script do Google de forma assíncrona
   const script = document.createElement('script')
   script.src = 'https://accounts.google.com/gsi/client'
@@ -50,6 +61,20 @@ onMounted(() => {
   }
   document.head.appendChild(script)
 })
+
+const loginNative = async () => {
+  loading.value = true
+  let idToken
+  try {
+    idToken = await getGoogleIdToken()
+  } catch (error) {
+    console.error('Login nativo com Google falhou:', error)
+    alert("Erro na autenticação. Tente novamente.")
+  } finally {
+    loading.value = false
+  }
+  if (idToken) await handleCredentialResponse({ credential: idToken })
+}
 
 const handleCredentialResponse = async (response) => {
   loading.value = true

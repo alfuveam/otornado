@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strings"
 
 	"otornado-backend/internal/auth"
 	"otornado-backend/internal/database"
@@ -44,8 +45,7 @@ func AuthGoogleVerifyHandler(c *fiber.Ctx) error {
 
 	// O tokeninfo aceita token de QUALQUER app do Google; só o aud garante que
 	// ele foi emitido para o nosso client id.
-	clientID := os.Getenv("GOOGLE_CLIENT_ID")
-	if clientID == "" || googleUser.Aud != clientID || googleUser.Sub == "" || googleUser.EmailVerified != "true" {
+	if !allowedGoogleAudience(googleUser.Aud) || googleUser.Sub == "" || googleUser.EmailVerified != "true" {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "Invalid Google token"})
 	}
 
@@ -74,6 +74,18 @@ func AuthGoogleVerifyHandler(c *fiber.Ctx) error {
 	}
 
 	return c.JSON(fiber.Map{"token": token, "user": user})
+}
+
+// allowedGoogleAudience confere o aud contra o Client ID Web (GOOGLE_CLIENT_ID:
+// site e app Android) e o iOS (GOOGLE_IOS_CLIENT_ID, opcional), porque o login
+// nativo do iPhone pode emitir o token para o Client ID iOS.
+func allowedGoogleAudience(aud string) bool {
+	for _, key := range []string{"GOOGLE_CLIENT_ID", "GOOGLE_IOS_CLIENT_ID"} {
+		if id := strings.TrimSpace(os.Getenv(key)); id != "" && id == aud {
+			return true
+		}
+	}
+	return false
 }
 
 // AuthMeHandler returns the current authenticated user's details

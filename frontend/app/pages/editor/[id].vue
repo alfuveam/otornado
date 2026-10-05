@@ -430,11 +430,19 @@
         <div v-else class="flex-1 p-4 overflow-hidden flex flex-col relative">
           <!-- O PDF Blob Viewer -->
           <iframe 
-            v-if="pdfDataUrl" 
+            v-if="pdfDataUrl && !isNative" 
             :src="pdfDataUrl" 
             class="w-full h-full border border-gray-300 shadow-lg rounded bg-white"
             title="PDF Preview"
           ></iframe>
+          <!-- No app o WebView não exibe PDF: abre pelo menu de compartilhar -->
+          <div v-else-if="pdfDataUrl && isNative" class="flex-1 flex flex-col items-center justify-center text-gray-500 bg-white border border-gray-300 rounded m-4 p-6 text-center">
+            <p class="font-medium text-sm">PDF compilado.</p>
+            <button @click="openPdfNative" :disabled="sharingPdf" class="mt-3 bg-[#003366] text-white px-4 py-2 rounded text-xs font-bold uppercase shadow hover:bg-blue-900 transition-colors disabled:opacity-50">
+              {{ sharingPdf ? 'Abrindo...' : 'Abrir / Compartilhar PDF' }}
+            </button>
+            <button @click="generatePDF" class="mt-2 text-xs text-[#003366] hover:underline">Compilar de novo</button>
+          </div>
           <div v-else class="flex-1 flex flex-col items-center justify-center text-gray-400 bg-white border border-dashed border-gray-300 rounded m-4">
             <svg class="w-16 h-16 mb-4 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
             <p class="font-medium text-sm">Nenhum PDF compilado ainda.</p>
@@ -540,6 +548,9 @@ const pending = ref(false)
 const saving = ref(false)
 const compiling = ref(false)
 const pdfDataUrl = ref(null)
+const { isNative, sharePdf } = useNativeApp()
+const lastPdfBlob = ref(null)
+const sharingPdf = ref(false)
 const previewMode = ref('html')
 const creatingTemplate = ref(false)
 
@@ -1521,7 +1532,7 @@ const generatePDF = async () => {
     images.forEach(img => {
       if (img.src && img.src.startsWith('http') && !img.src.includes('/api/proxy') && !img.src.includes(window.location.origin)) {
         img.crossOrigin = 'anonymous'
-        img.src = '/api/proxy?url=' + encodeURIComponent(img.src)
+        img.src = `${config.public.siteUrl}/api/proxy?url=` + encodeURIComponent(img.src)
       }
     })
 
@@ -1577,6 +1588,7 @@ const generatePDF = async () => {
     
     const blobUrl = URL.createObjectURL(pdfBlob)
     pdfDataUrl.value = blobUrl
+    lastPdfBlob.value = pdfBlob
     console.log('[PDF] Done!')
     
   } catch (err) {
@@ -1592,6 +1604,22 @@ const generatePDF = async () => {
     // Remover o style tag injetado no head
     const pdfStyle = document.getElementById('pdf-compiled-styles')
     if (pdfStyle) pdfStyle.remove()
+  }
+}
+
+const openPdfNative = async () => {
+  if (!lastPdfBlob.value) return
+  sharingPdf.value = true
+  try {
+    const name = (report.value.title || 'boletim').replace(/[\\/:*?"<>|]+/g, '-').trim() || 'boletim'
+    await sharePdf(lastPdfBlob.value, `${name}.pdf`)
+  } catch (err) {
+    // Fechar o menu de compartilhar sem escolher nada também cai aqui.
+    if (!/cancel/i.test(String(err?.message || err))) {
+      alert('Não foi possível abrir o PDF: ' + (err?.message || err))
+    }
+  } finally {
+    sharingPdf.value = false
   }
 }
 

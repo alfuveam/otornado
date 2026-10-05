@@ -146,8 +146,12 @@ const reportPageStyle = computed(() => ({
 }))
 const documentTypeLabel = computed(() => ({ boletim: 'Boletim', relatorio: 'Relatório', alerta: 'Alerta' })[report.value?.documentType] || 'Boletim')
 
+const { isNative, openInBrowser } = useNativeApp()
+
 const triggerPrint = () => {
-  if (typeof window !== 'undefined') {
+  if (isNative) {
+    openInBrowser(route.fullPath)
+  } else if (typeof window !== 'undefined') {
     window.print()
   }
 }

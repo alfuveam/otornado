@@ -34,6 +34,8 @@ services:
       DATABASE_NAME: ${DATABASE_NAME:?}
       JWT_SECRET: ${JWT_SECRET:?}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?}
+      # Opcional: Client ID iOS, só para o login no app do iPhone.
+      GOOGLE_IOS_CLIENT_ID: ${GOOGLE_IOS_CLIENT_ID:-}
       CORS_ALLOWED_ORIGINS: https://otornado.com, https://www.otornado.com
     ports:
       - "127.0.0.1:8201:8201"

@@ -92,10 +92,14 @@ func main() {
 }
 
 // allowedOrigins lê CORS_ALLOWED_ORIGINS (lista separada por vírgula);
-// sem ela, só os endereços de desenvolvimento são aceitos.
+// sem ela, só os endereços de desenvolvimento são aceitos. As origens do app
+// Android/iOS (Capacitor) entram sempre: são fixas e o login é por Bearer.
 func allowedOrigins() string {
-	if origins := os.Getenv("CORS_ALLOWED_ORIGINS"); origins != "" {
-		return origins
+	origins := os.Getenv("CORS_ALLOWED_ORIGINS")
+	if origins == "" {
+		origins = "https://otornado.com.br, http://localhost:8202, http://127.0.0.1:8202"
 	}
-	return "https://otornado.com.br, http://localhost:8202, http://127.0.0.1:8202"
+	return origins + ", " + appOrigins
 }
+
+const appOrigins = "https://localhost, capacitor://localhost"

@@ -22,3 +22,14 @@ logs
 .env
 .env.*
 !.env.example
+
+# Build do app (Capacitor)
+.nuxt-mobile
+.output-mobile
+# Chaves de assinatura do app (release na Play Store / App Store) nunca vão para o git.
+# O resto de android/ e ios/ é versionado; o build já é ignorado pelo .gitignore de cada pasta.
+*.jks
+*.keystore
+keystore.properties
+*.p12
+*.mobileprovision
