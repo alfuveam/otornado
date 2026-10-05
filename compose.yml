@@ -1,20 +1,81 @@
+# Roda as imagens publicadas pelo CI/CD (.github/workflows/deploy-image.yml),
+# sem build. Para uma versão específica: OTORNADO_TAG=<sha do commit>.
+# Tudo vem das variáveis de ambiente do shell, definidas em .env.prod (modelo em .env.example):
+#   source .env.prod
+#   docker compose up -d
+#
+# Fica atrás do proxy_nginx (repo proxys_nginx, nginx/conf.d/otornado.conf), que
+# alcança os containers pelo nome na rede "otornado".
+#
+# Convive na mesma máquina com compose.dev.yml: projeto com nome próprio (senão
+# cai no projeto "otornado" do dev e recria os containers dele) e portas no host
+# 8211/8212, só em 127.0.0.1 (para testar com curl), em vez de 8201/8202.
+
+name: otornado_prod
+
 services:
-  backend:
-    image: golang:1.25
-    working_dir: /app
+  db:
+    container_name: otornado_db_prod
+    image: postgres:15-alpine
+    restart: always
+    environment:
+      POSTGRES_USER: ${DATABASE_USER:?}
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:?}
+      POSTGRES_DB: ${DATABASE_NAME:?}
     volumes:
-      - ./backend:/app
+      - otornado_db_prod_data:/var/lib/postgresql/data
+    # Aberto para fora: make db-up do PC usa DATABASE_HOST/DATABASE_PORT do .env.prod.
     ports:
-      - "8201:8201"
-    command: go run main.go
+      - "${DATABASE_PORT:?}:5432"
+    # Só na rede privada: na rede "otornado" o banco de dev também responde por "db".
+    networks:
+      - internal
+
+  backend:
+    container_name: otornado_backend_prod
+    image: ghcr.io/alfuveam/otornado/otornado_backend:${OTORNADO_TAG:-latest}
+    pull_policy: always
+    restart: always
+    environment:
+      DATABASE_HOST: otornado_db_prod
+      DATABASE_PORT: "5432"
+      DATABASE_USER: ${DATABASE_USER:?}
+      DATABASE_PASSWORD: ${DATABASE_PASSWORD:?}
+      DATABASE_NAME: ${DATABASE_NAME:?}
+      JWT_SECRET: ${JWT_SECRET:?}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?}
+      GOOGLE_IOS_CLIENT_ID: ${GOOGLE_IOS_CLIENT_ID:-}
+      CORS_ALLOWED_ORIGINS: https://${DOMAIN:?}, https://www.${DOMAIN:?}
+    ports:
+      - "127.0.0.1:8211:8201"
+    depends_on:
+      - db
+    networks:
+      - otornado
+      - internal
 
   frontend:
-    image: node:20
-    working_dir: /app
-    volumes:
-      - ./frontend:/app
-    ports:
-      - "8202:8202"
+    container_name: otornado_frontend_prod
+    image: ghcr.io/alfuveam/otornado/otornado_frontend:${OTORNADO_TAG:-latest}
+    pull_policy: always
+    restart: always
     environment:
-      - NUXT_PORT=8202
-    command: npm run dev
+      PORT: "8202"
+      # SSR fala direto com o backend pela rede interna; o navegador usa a URL pública.
+      NUXT_API_BASE_URL: http://otornado_backend_prod:8201/v1
+      NUXT_PUBLIC_API_BASE_URL: https://api.${DOMAIN:?}/v1
+      NUXT_PUBLIC_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?}
+    ports:
+      - "127.0.0.1:8212:8202"
+    depends_on:
+      - backend
+    networks:
+      - otornado
+
+networks:
+  otornado:
+    external: true
+  internal:
+
+volumes:
+  otornado_db_prod_data:

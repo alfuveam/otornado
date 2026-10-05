@@ -47,6 +47,10 @@ func SaveReportHandler(c *fiber.Ctx) error {
 	// Set author from context
 	userID := auth.GetUserIDFromContext(c)
 	req.CreatedByID = userID
+	// O editor manda templateId: "" para documento sem modelo; "" não é uuid válido.
+	if req.TemplateID != nil && *req.TemplateID == "" {
+		req.TemplateID = nil
+	}
 	if req.DocumentType == "" {
 		req.DocumentType = "boletim"
 	}

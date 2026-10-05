@@ -1,7 +1,7 @@
 # Produção: sobe atrás do proxy_nginx (repo proxys_nginx), que alcança os
 # containers pelo nome na rede "otornado". As portas ficam só em 127.0.0.1
 # (para testar com curl no VPS); 8201/8202 não colidem com os outros projetos.
-# Variáveis em .env (copie de .env.example): docker compose -f compose.prod.yml --env-file .env up -d
+# Variáveis em .env.prod (modelo em .env.example): docker compose -f compose.prod.yml --env-file .env.prod up -d
 
 services:
   db:
@@ -36,7 +36,7 @@ services:
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?}
       # Opcional: Client ID iOS, só para o login no app do iPhone.
       GOOGLE_IOS_CLIENT_ID: ${GOOGLE_IOS_CLIENT_ID:-}
-      CORS_ALLOWED_ORIGINS: https://otornado.com, https://www.otornado.com
+      CORS_ALLOWED_ORIGINS: https://${DOMAIN:?}, https://www.${DOMAIN:?}
     ports:
       - "127.0.0.1:8201:8201"
     depends_on:
@@ -53,7 +53,7 @@ services:
       PORT: "8202"
       # SSR fala direto com o backend pela rede interna; o navegador usa a URL pública.
       NUXT_API_BASE_URL: http://otornado_backend_prod:8201/v1
-      NUXT_PUBLIC_API_BASE_URL: https://api.otornado.com/v1
+      NUXT_PUBLIC_API_BASE_URL: https://api.${DOMAIN:?}/v1
       NUXT_PUBLIC_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?}
     ports:
       - "127.0.0.1:8202:8202"

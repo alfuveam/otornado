@@ -1,6 +1,10 @@
+# Variáveis do shell têm prioridade: com o .env.prod carregado
+# (source ../.env.prod) o .env de dev não é lido.
+ifndef DATABASE_HOST
 ifneq (,$(wildcard ./.env))
     include .env
     export
+endif
 endif
 
 build:
