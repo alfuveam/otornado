@@ -20,7 +20,27 @@
         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
         Imagem
       </button>
+      <span class="ml-2 text-xs text-gray-500">Cole ou solte uma imagem. Arraste suas bordas para redimensionar.</span>
     </div>
+    <div v-if="editor?.isActive('image')" class="flex flex-wrap items-center gap-2 border-b border-gray-200 bg-blue-50 px-3 py-2 text-sm text-gray-700">
+      <label class="flex items-center gap-2">
+        Largura da imagem
+        <input
+          type="number"
+          min="24"
+          :max="imageMaxWidth"
+          :value="selectedImageWidth"
+          step="1"
+          class="w-20 rounded border border-gray-300 bg-white px-2 py-1"
+          @change="resizeImage($event.target.value)"
+          @keydown.enter.prevent="$event.target.blur()"
+        />
+        px
+      </label>
+      <button v-for="percent in [25, 50, 75, 100]" :key="percent" type="button" class="rounded border border-blue-200 bg-white px-2 py-1 hover:bg-blue-100" @click="resizeImage(imageMaxWidth * percent / 100)">{{ percent }}%</button>
+      <span class="text-xs text-gray-500">Proporções preservadas. Porcentagem da largura do texto.</span>
+    </div>
+    <p v-if="imageError" role="alert" class="px-4 py-2 text-sm text-red-700 bg-red-50">{{ imageError }}</p>
 
     <!-- Editor Content Container (Simulate Paper Sheet) -->
     <div class="flex-1 overflow-auto bg-gray-200 p-4 sm:p-8 flex justify-center items-start">
@@ -53,7 +73,7 @@
         </div>
 
         <!-- Editor Content -->
-        <editor-content v-if="editor" :editor="editor" class="w-full outline-none text-gray-800 flex-1" />
+        <editor-content v-if="editor" :editor="editor" class="w-full outline-none text-gray-800 flex-1" @load.capture="checkPageOverflow" />
       </div>
     </div>
   </div>
@@ -63,6 +83,7 @@
 import { useEditor, EditorContent } from '@tiptap/vue-3'
 import StarterKit from '@tiptap/starter-kit'
 import Image from '@tiptap/extension-image'
+import { DOMSerializer } from '@tiptap/pm/model'
 import { watch, onBeforeUnmount, computed, ref, nextTick } from 'vue'
 
 const props = defineProps({
@@ -102,6 +123,26 @@ const props = defineProps({
 
 const emit = defineEmits(['update:modelValue', 'overflow', 'merge-previous'])
 
+// Synchronize the resize view after toolbar changes and undo/redo too.
+const ResizableImage = Image.extend({
+  addNodeView() {
+    const createView = this.parent?.()
+    if (!createView) return null
+    return (props) => {
+      const view = createView(props)
+      const update = view.update.bind(view)
+      view.update = (node, ...args) => {
+        if (!update(node, ...args)) return false
+        const image = view.dom.querySelector('img')
+        image.style.width = node.attrs.width ? `${node.attrs.width}px` : ''
+        image.style.height = 'auto'
+        return true
+      }
+      return view
+    }
+  },
+})
+
 const paperSizesMap = {
   a4: { width: '210mm', height: '297mm' },
   a5: { width: '148mm', height: '210mm' },
@@ -115,6 +156,46 @@ const paperDimensions = computed(() => {
 })
 
 const isSplitting = ref(false)
+const imageError = ref('')
+let contentVersion = 0
+
+const getImageFiles = (transfer) => Array.from(transfer?.files || [])
+  .filter(file => file.type.startsWith('image/'))
+
+const insertImageFiles = async (files, range) => {
+  const targetEditor = editor.value
+  const version = contentVersion
+  const pageIndex = props.pageIndex
+  imageError.value = ''
+
+  // Keep the insertion point attached to the document while files are read.
+  const mapRange = ({ transaction }) => {
+    range = {
+      from: transaction.mapping.map(range.from),
+      to: transaction.mapping.map(range.to),
+    }
+  }
+  targetEditor.on('transaction', mapRange)
+
+  try {
+    const images = await Promise.all(files.map(file => new Promise((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve({ type: 'image', attrs: { src: reader.result, alt: file.name } })
+      reader.onerror = () => reject(reader.error)
+      reader.onabort = () => reject(new Error('Leitura cancelada'))
+      reader.readAsDataURL(file)
+    })))
+
+    if (targetEditor.isDestroyed || version !== contentVersion || pageIndex !== props.pageIndex) return
+    targetEditor.chain().focus().insertContentAt(range, images).run()
+  } catch {
+    if (!targetEditor.isDestroyed && version === contentVersion && pageIndex === props.pageIndex) {
+      imageError.value = 'Não foi possível ler a imagem. Tente novamente.'
+    }
+  } finally {
+    targetEditor.off('transaction', mapRange)
+  }
+}
 
 const checkPageOverflow = () => {
   if (isSplitting.value || !editor.value) return
@@ -164,11 +245,18 @@ const checkPageOverflow = () => {
   if (splitIndex > 0) {
     isSplitting.value = true
 
-    const keepChildren = children.slice(0, splitIndex)
-    const overflowChildren = children.slice(splitIndex)
-
-    const keepHtml = keepChildren.map(el => el.outerHTML).join('')
-    const overflowHtml = overflowChildren.map(el => el.outerHTML).join('')
+    // Serialize document nodes, never the resize handles or view wrappers.
+    const doc = editor.value.state.doc
+    let splitPosition = 0
+    for (let i = 0; i < splitIndex; i++) splitPosition += doc.child(i).nodeSize
+    const serializer = DOMSerializer.fromSchema(editor.value.schema)
+    const serialize = (fragment) => {
+      const container = document.createElement('div')
+      container.appendChild(serializer.serializeFragment(fragment))
+      return container.innerHTML
+    }
+    const keepHtml = serialize(doc.content.cut(0, splitPosition))
+    const overflowHtml = serialize(doc.content.cut(splitPosition))
 
     emit('overflow', {
       keepHtml,
@@ -184,13 +272,38 @@ const checkPageOverflow = () => {
 const editor = useEditor({
   extensions: [
     StarterKit,
-    Image.configure({
+    ResizableImage.configure({
       inline: true,
       allowBase64: true,
+      resize: {
+        enabled: true,
+        directions: ['top', 'bottom', 'left', 'right', 'top-left', 'top-right', 'bottom-left', 'bottom-right'],
+        minWidth: 24,
+        minHeight: 24,
+        alwaysPreserveAspectRatio: true,
+      },
     })
   ],
   content: props.modelValue,
   editorProps: {
+    handlePaste: (view, event) => {
+      const files = getImageFiles(event.clipboardData)
+      if (!files.length) return false
+      event.preventDefault()
+      const { from, to } = view.state.selection
+      void insertImageFiles(files, { from, to })
+      return true
+    },
+    handleDrop: (view, event, _slice, moved) => {
+      if (moved) return false
+      const files = getImageFiles(event.dataTransfer)
+      if (!files.length) return false
+      event.preventDefault()
+      const position = view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos
+        ?? view.state.selection.from
+      void insertImageFiles(files, { from: position, to: position })
+      return true
+    },
     handleKeyDown: (view, event) => {
       if (event.key === 'Backspace') {
         const { selection } = view.state
@@ -208,11 +321,39 @@ const editor = useEditor({
   },
 })
 
+const imageMaxWidth = computed(() => Math.max(24, editor.value?.view.dom.clientWidth || 640))
+
+const selectedImageWidth = computed(() => {
+  if (!editor.value?.isActive('image')) return ''
+  const { selection } = editor.value.state
+  const node = editor.value.view.nodeDOM(selection.from)
+  const image = node?.querySelector?.('img') || node
+  const width = Number(editor.value.getAttributes('image').width) || image?.getBoundingClientRect?.().width || imageMaxWidth.value
+  return Math.round(Math.min(width, imageMaxWidth.value))
+})
+
+const resizeImage = (value) => {
+  if (!editor.value?.isActive('image')) return
+  const width = Number(value)
+  if (!Number.isFinite(width) || width <= 0) return
+  editor.value.chain().focus().updateAttributes('image', {
+    width: Math.round(Math.min(imageMaxWidth.value, Math.max(24, width))),
+    height: null,
+  }).run()
+}
+
 watch(() => props.modelValue, (value) => {
   if (!editor.value) return
   const isSame = editor.value.getHTML() === value
   if (isSame) return
-  editor.value.commands.setContent(value, false)
+  contentVersion++
+  imageError.value = ''
+  editor.value.commands.setContent(value, { emitUpdate: false })
+})
+
+watch(() => props.pageIndex, () => {
+  contentVersion++
+  imageError.value = ''
 })
 
 onBeforeUnmount(() => {
@@ -232,6 +373,7 @@ const addImage = () => {
 <style>
 /* TipTap ProseMirror default styles overrides */
 .ProseMirror {
+  min-height: 100%;
   outline: none;
   white-space: pre-wrap;
   padding: 0 !important;
@@ -318,6 +460,72 @@ const addImage = () => {
   margin: 0;
   border-radius: 0.25rem;
   box-shadow: 0 1px 3px rgba(0,0,0,0.12);
+}
+
+.ProseMirror img.ProseMirror-selectednode {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.ProseMirror [data-resize-container] {
+  display: block !important;
+  width: fit-content;
+  max-width: 100%;
+}
+
+.ProseMirror [data-resize-wrapper] {
+  max-width: 100%;
+}
+
+.ProseMirror [data-resize-container] img {
+  height: auto !important;
+}
+
+.ProseMirror [data-resize-handle] {
+  z-index: 2;
+  background: #2563eb;
+  opacity: 0;
+  touch-action: none;
+}
+
+.ProseMirror [data-resize-container]:hover [data-resize-handle],
+.ProseMirror [data-resize-container].ProseMirror-selectednode [data-resize-handle],
+.ProseMirror [data-resize-state="true"] [data-resize-handle] {
+  opacity: 1;
+}
+
+.ProseMirror [data-resize-handle="top"],
+.ProseMirror [data-resize-handle="bottom"] {
+  height: 6px;
+  cursor: ns-resize;
+}
+
+.ProseMirror [data-resize-handle="left"],
+.ProseMirror [data-resize-handle="right"] {
+  width: 6px;
+  cursor: ew-resize;
+}
+
+.ProseMirror [data-resize-handle*="-"] {
+  width: 12px;
+  height: 12px;
+  border: 2px solid white;
+  border-radius: 2px;
+  z-index: 3;
+}
+
+.ProseMirror [data-resize-handle="top-left"],
+.ProseMirror [data-resize-handle="bottom-right"] {
+  cursor: nwse-resize;
+}
+
+.ProseMirror [data-resize-handle="top-right"],
+.ProseMirror [data-resize-handle="bottom-left"] {
+  cursor: nesw-resize;
+}
+
+@media (hover: none) {
+  .ProseMirror [data-resize-handle] { opacity: 1; }
 }
 
 .paper-sheet {

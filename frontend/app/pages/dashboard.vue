@@ -48,7 +48,7 @@
               <td class="px-6 py-3 whitespace-nowrap">{{ formatDate(r.createdAt) }}</td>
               <td class="px-6 py-3 font-medium text-gray-900">{{ r.title || 'Sem Título' }}</td>
 		      <td class="px-6 py-3 text-center">
-		        <span v-if="r.templateId" class="px-2 py-1 bg-violet-100 text-violet-800 rounded text-xs font-bold" title="Criado a partir de um modelo">TEXTO FINAL (MODELO)</span>
+		        <span v-if="r.isTemplate" class="px-2 py-1 bg-violet-100 text-violet-800 rounded text-xs font-bold">MODELO</span>
 		        <span v-else class="px-2 py-1 bg-blue-100 text-blue-800 rounded text-xs font-bold">TEXTO FINAL</span>
 		      </td>
               <td class="px-6 py-3 text-center">
@@ -240,6 +240,7 @@ const updateTemplate = async (template) => {
     await $fetch(`${apiBase}/templates/${template.id}`, { method: 'PUT', headers: { Authorization: `Bearer ${token.value}` }, body: templateForm.value })
     editingTemplate.value = null
     await fetchTemplates()
+    await fetchReports()
   } catch (err) {
     alert(err?.data?.error || 'Não foi possível atualizar o modelo.')
   }
@@ -250,6 +251,7 @@ const deleteTemplate = async (template) => {
   try {
     await $fetch(`${apiBase}/templates/${template.id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token.value}` } })
     await fetchTemplates()
+    await fetchReports()
   } catch (err) {
     alert(err?.data?.error || 'Não foi possível excluir o modelo.')
   }

@@ -44,9 +44,10 @@
     </div>
 
     <!-- Main Workspace -->
-    <div v-else class="flex-1 flex flex-col md:flex-row overflow-y-auto md:overflow-hidden">
+    <ResizableWorkspace v-else>
+      <template #structure>
             <!-- Left Sidebar (Pages Tree View: Seções, Sub-seções & Páginas) -->
-      <aside class="w-full md:w-72 bg-white border-b md:border-b-0 md:border-r border-gray-200 flex flex-col shrink-0 min-h-[200px] md:min-h-0">
+      <aside class="w-full h-full bg-white border-b md:border-b-0 border-gray-200 flex flex-col min-h-[200px] md:min-h-0">
         <div class="p-3 border-b border-gray-200 bg-gray-50 flex justify-between items-center shrink-0">
           <div class="flex items-center gap-2">
             <svg class="w-4 h-4 text-[#003366]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h7"></path></svg>
@@ -276,9 +277,10 @@
           </div>
         </div>
       </aside>
-
+      </template>
+      <template #editor>
       <!-- Middle (Editor) -->
-      <main class="flex-1 flex flex-col min-w-0 md:min-w-[400px] border-b md:border-b-0 md:border-r border-gray-200 bg-white shadow-inner relative min-h-[500px] md:min-h-0">
+      <main class="flex-1 flex flex-col min-w-0 border-b md:border-b-0 border-gray-200 bg-white shadow-inner relative min-h-[500px] md:min-h-0">
         <div v-if="report.pages.length === 0" class="flex-1 flex items-center justify-center text-gray-400">
           Crie uma página na barra lateral para começar a editar.
         </div>
@@ -337,9 +339,10 @@
           </div>
         </div>
       </main>
-
+      </template>
+      <template #preview>
       <!-- Right (Preview Panel - HTML & PDF) -->
-      <aside class="w-full md:w-[400px] lg:flex-1 bg-gray-50 flex flex-col min-h-[500px] md:min-h-0">
+      <aside class="w-full h-full min-w-0 bg-gray-50 flex flex-col min-h-[500px] md:min-h-0">
         <div class="p-3 border-b border-gray-200 bg-gray-100 flex flex-col items-stretch shrink-0 gap-2">
           <div class="flex items-center gap-1 bg-gray-200 p-0.5 rounded text-xs font-bold uppercase">
             <button 
@@ -452,7 +455,8 @@
           </div>
         </div>
       </aside>
-    </div>
+      </template>
+    </ResizableWorkspace>
 
     <ClientOnly>
       <AiSelectionHelper :skills="availableSkills" />
@@ -524,6 +528,7 @@ import { ref, watch, onMounted, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useLocalStorage, watchDebounced } from '@vueuse/core'
 import RichEditor from '~/components/RichEditor.vue'
+import ResizableWorkspace from '~/components/ResizableWorkspace.vue'
 
 definePageMeta({
   middleware: [

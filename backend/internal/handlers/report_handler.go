@@ -155,7 +155,31 @@ func GetMyReportsHandler(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to fetch reports"})
 	}
 
-	return c.JSON(reports)
+	// A source document is a model; TemplateID only identifies a copy's origin.
+	reportIDs := make([]string, len(reports))
+	for i, report := range reports {
+		reportIDs[i] = report.ID
+	}
+	var sourceIDs []string
+	if len(reportIDs) > 0 {
+		if err := database.DB.Model(&models.Template{}).Where("source_report_id IN ?", reportIDs).
+			Distinct("source_report_id").Pluck("source_report_id", &sourceIDs).Error; err != nil {
+			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to fetch report types"})
+		}
+	}
+	modelSources := make(map[string]bool, len(sourceIDs))
+	for _, id := range sourceIDs {
+		modelSources[id] = true
+	}
+	type reportListItem struct {
+		models.Report
+		IsTemplate bool `json:"isTemplate"`
+	}
+	items := make([]reportListItem, len(reports))
+	for i, report := range reports {
+		items[i] = reportListItem{Report: report, IsTemplate: modelSources[report.ID]}
+	}
+	return c.JSON(items)
 }
 
 func UpdateReportHandler(c *fiber.Ctx) error {
