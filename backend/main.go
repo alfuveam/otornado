@@ -1,8 +1,10 @@
 package main
 
 import (
+	"github.com/gofiber/fiber/v2/middleware/limiter"
 	"log"
 	"os"
+	"time"
 
 	"otornado-backend/internal/auth"
 	"otornado-backend/internal/database"
@@ -51,6 +53,8 @@ func main() {
 	app.Get("/v1/elnino/news", handlers.GetElNinoNewsHandler)
 	app.Post("/v1/elnino/sync", handlers.SyncElNinoHandler)
 
+	app.Post("/v1/survey/action", limiter.New(limiter.Config{Max: 180, Expiration: time.Minute}), handlers.SurveyAction)
+
 	// JWT Middleware for protected routes
 	jwtMiddleware := jwtware.New(jwtware.Config{
 		SigningKey: jwtware.SigningKey{Key: auth.JWTSecret},
@@ -82,6 +86,16 @@ func main() {
 	// Admin-only Routes (Only admin can change user roles)
 	adminOnlyGroup := apiProtected.Group("/admin", handlers.RequireRoleMiddleware(models.RoleAdmin))
 	adminOnlyGroup.Patch("/users/:id/role", handlers.UpdateUserRoleHandler)
+	adminOnlyGroup.Get("/survey/templates", handlers.ListSurveyTemplates)
+	adminOnlyGroup.Post("/survey/templates", handlers.SaveSurveyTemplate)
+	adminOnlyGroup.Put("/survey/templates/:id", handlers.SaveSurveyTemplate)
+	adminOnlyGroup.Delete("/survey/templates/:id", handlers.DeleteSurveyTemplate)
+	adminOnlyGroup.Get("/survey/:id/results", handlers.GetSurveyResults)
+	adminOnlyGroup.Get("/survey/access", handlers.ListSurveyAccess)
+	adminOnlyGroup.Post("/survey/invites", handlers.CreateSurveyInvites)
+	adminOnlyGroup.Get("/survey/participants", handlers.ListSurveyParticipants)
+	adminOnlyGroup.Post("/survey/invites/:id/revoke", handlers.RevokeSurveyInvite)
+	adminOnlyGroup.Get("/survey/export", handlers.ExportSurvey)
 
 	port := os.Getenv("PORT")
 	if port == "" {

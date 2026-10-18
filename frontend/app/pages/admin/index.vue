@@ -16,6 +16,8 @@
       </div>
     </div>
 
+    <NuxtLink v-if="isAdmin" to="/admin/questionarios" class="inline-block bg-[#003366] text-white px-4 py-2 rounded font-medium">Gerenciar questionários de pesquisa</NuxtLink>
+
     <!-- Navegação por Abas -->
     <div class="border-b border-gray-200">
       <nav class="-mb-px flex space-x-8">

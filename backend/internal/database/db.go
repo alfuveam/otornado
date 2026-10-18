@@ -32,7 +32,7 @@ func Connect() {
 	log.Println("Database connection successfully opened")
 
 	// AutoMigrate database models to sync schema changes
-	if err := DB.AutoMigrate(&models.User{}, &models.Report{}, &models.ReportPage{}, &models.Template{}, &models.ElNinoIndex{}, &models.ElNinoNews{}); err != nil {
+	if err := DB.AutoMigrate(&models.User{}, &models.Report{}, &models.ReportPage{}, &models.Template{}, &models.ElNinoIndex{}, &models.ElNinoNews{}, &models.SurveyParticipant{}, &models.SurveyEvent{}, &models.SurveyTemplate{}, &models.SurveyAccess{}); err != nil {
 		log.Println("Database AutoMigrate error:", err)
 	}
 }
