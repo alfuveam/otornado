@@ -142,16 +142,19 @@ func AuthLoginHandler(c *fiber.Ctx) error {
 		return err
 	}
 
-	invalid := c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "E-mail ou senha incorretos"})
+	// Função, não valor: c.Status() já gravaria 401 na resposta mesmo no sucesso.
+	invalid := func() error {
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "E-mail ou senha incorretos"})
+	}
 
 	var user models.User
 	err := database.DB.Where("lower(email) = ? AND provider = ?", req.Email, "local").First(&user).Error
 	if err != nil || user.Password == "" || len(req.Password) > maxPasswordBytes {
 		_ = bcrypt.CompareHashAndPassword(dummyHash, []byte(req.Password))
-		return invalid
+		return invalid()
 	}
 	if bcrypt.CompareHashAndPassword([]byte(user.Password), []byte(req.Password)) != nil {
-		return invalid
+		return invalid()
 	}
 
 	token, err := auth.GenerateJWT(user.ID)
