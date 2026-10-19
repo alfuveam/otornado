@@ -26,6 +26,8 @@ export default defineNuxtConfig({
       googleClientId: process.env.NUXT_PUBLIC_GOOGLE_CLIENT_ID || '',
       // Só o app usa: Client ID iOS do Google (o Android usa o Web acima).
       googleIosClientId: process.env.NUXT_PUBLIC_GOOGLE_IOS_CLIENT_ID || '',
+      // Site key do Cloudflare Turnstile (captcha do login e cadastro por e-mail).
+      turnstileSiteKey: process.env.NUXT_PUBLIC_TURNSTILE_SITE_KEY || '',
       // Origem das rotas do servidor Nuxt (server/api/*). Vazio = mesma
       // origem; o app não tem servidor e aponta para o site.
       siteUrl: process.env.NUXT_PUBLIC_SITE_URL || ''

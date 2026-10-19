@@ -144,6 +144,14 @@ const reportPageStyle = computed(() => ({
   padding: '20mm',
   boxSizing: 'border-box'
 }))
+// Sem @page size o navegador imprime na folha padrão (A4/Carta), seja qual for
+// o formato do documento. O @page não aceita variável CSS, então vai pelo head.
+useHead({
+  style: [{
+    key: 'report-page-size',
+    innerHTML: computed(() => `@page { size: ${report.value?.paperWidthMm || 210}mm ${report.value?.paperHeightMm || 297}mm; margin: 0; }`)
+  }]
+})
 const documentTypeLabel = computed(() => ({ boletim: 'Boletim', relatorio: 'Relatório', alerta: 'Alerta' })[report.value?.documentType] || 'Boletim')
 
 const { isNative, openInBrowser } = useNativeApp()
@@ -291,6 +299,9 @@ const formatDate = (dateString) => {
   .report-page {
     page-break-after: always;
     break-after: page;
+    /* A folha já tem o tamanho do documento (@page); min-height igual à
+       folha pode virar uma página em branco extra por arredondamento. */
+    min-height: auto !important;
     padding: 15mm !important;
     box-shadow: none !important;
     border: none !important;

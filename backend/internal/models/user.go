@@ -18,7 +18,7 @@ type User struct {
 	ProviderID           string    `json:"providerId"` // External OAuth ID
 	IsBlocked            bool      `gorm:"default:false" json:"isBlocked"`
 	BlockReason          string    `gorm:"default:''" json:"blockReason"`
-	HidePDFsWhenBlocked bool      `gorm:"default:false" json:"hidePdfsWhenBlocked"`
+	HidePDFsWhenBlocked bool      `gorm:"column:hide_pdfs_when_blocked;default:false" json:"hidePdfsWhenBlocked"` // sem column: o GORM gera hide_pd_fs_when_blocked
 	CreatedAt            time.Time `json:"createdAt"`
 	UpdatedAt            time.Time `json:"updatedAt"`
 }

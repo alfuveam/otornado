@@ -23,6 +23,9 @@ func main() {
 	_ = godotenv.Load()
 
 	auth.Init()
+	if os.Getenv("TURNSTILE_SECRET_KEY") == "" {
+		log.Println("AVISO: TURNSTILE_SECRET_KEY vazio; login e cadastro por e-mail ficam desativados")
+	}
 
 	// Conecta ao banco de dados
 	database.Connect()
@@ -41,6 +44,10 @@ func main() {
 
 	// Auth Routes
 	app.Post("/v1/auth/google/verify", handlers.AuthGoogleVerifyHandler)
+	// Limite por IP contra força bruta de senha e criação de contas em massa
+	authLimiter := limiter.New(limiter.Config{Max: 10, Expiration: time.Minute, KeyGenerator: handlers.ClientIP})
+	app.Post("/v1/auth/register", authLimiter, handlers.AuthRegisterHandler)
+	app.Post("/v1/auth/login", authLimiter, handlers.AuthLoginHandler)
 
 	// Public Report Routes
 	app.Get("/v1/reports/public", handlers.GetPublicReportsHandler)

@@ -58,6 +58,8 @@ services:
       - DOMAIN=otornado.com.br
       - NUXT_PUBLIC_API_BASE_URL=https://api.otornado.com.br/v1
       - NUXT_PUBLIC_GOOGLE_CLIENT_ID=${NUXT_PUBLIC_GOOGLE_CLIENT_ID}
+      # Padrão: site key de teste da Cloudflare (sempre passa)
+      - NUXT_PUBLIC_TURNSTILE_SITE_KEY=${NUXT_PUBLIC_TURNSTILE_SITE_KEY:-1x00000000000000000000AA}
       - NUXT_PORT=8202
     ports:
       - "8202:8202"

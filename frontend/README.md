@@ -83,6 +83,7 @@ continua com SSR) e fala com a API e o site de produção.
 ```bash
 export NUXT_PUBLIC_GOOGLE_CLIENT_ID=<client id Web>
 export NUXT_PUBLIC_GOOGLE_IOS_CLIENT_ID=<client id iOS>   # só para iOS
+export NUXT_PUBLIC_TURNSTILE_SITE_KEY=<site key>          # captcha do login/cadastro; o widget precisa de "localhost" nos domínios
 npm run build:mobile      # gera .output-mobile/ e sincroniza android/ e ios/
 npx cap run android       # instala no celular conectado (ou: npm run android)
 ```
