@@ -1,5 +1,5 @@
 <template>
-  <div class="min-h-screen bg-gray-100 flex flex-col font-sans">
+  <div class="report-reader min-h-screen bg-gray-100 flex flex-col font-sans">
     <!-- Header / Action Bar (hidden on print) -->
     <header class="bg-[#003366] text-white px-4 py-3 shadow-md no-print sticky top-0 z-50">
       <div class="max-w-6xl mx-auto flex flex-col sm:flex-row justify-between items-center gap-3">
@@ -9,7 +9,7 @@
           </NuxtLink>
           <div class="h-5 w-px bg-blue-800 hidden sm:block"></div>
           <span class="text-xs bg-blue-900/80 text-blue-200 px-2 py-1 rounded uppercase tracking-wider font-semibold">
-            Modo HTML Nativo
+            Leitura do boletim
           </span>
         </div>
 
@@ -44,10 +44,10 @@
     </div>
 
     <!-- Main Report Body (HTML Rendered) -->
-    <main v-else class="flex-1 flex flex-col items-center w-full px-4 py-8">
+    <main v-else class="report-body flex-1 flex flex-col items-center w-full px-4 py-8">
       
       <!-- Document Header Metadata Card -->
-		<div class="bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-8 no-print w-full box-border" :style="{ maxWidth: reportWidth }">
+		<div class="report-metadata bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-8 no-print w-full box-border" :style="{ maxWidth: reportWidth }">
         <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-gray-100 pb-4 mb-4">
           <div>
 			<span class="text-xs font-bold text-gray-400 uppercase tracking-widest block mb-1">{{ documentTypeLabel }} Meteorológico Oficial</span>
@@ -83,7 +83,7 @@
 		  :style="reportPageStyle"
         >
           <!-- Running Section Header (displayed on web page and print/PDF) -->
-          <div class="text-xs font-bold text-[#003366] uppercase tracking-wider mb-4 pb-2 border-b border-gray-200 flex justify-between items-center select-none">
+          <div class="report-section-heading text-xs font-bold text-[#003366] uppercase tracking-wider mb-4 pb-2 border-b border-gray-200 flex justify-between items-center select-none">
             <div class="flex items-center gap-1.5 min-w-0">
               <span class="bg-blue-100 text-[#003366] px-2 py-0.5 rounded font-extrabold text-[11px] truncate">
                 {{ page.sectionTitle || page.title || 'Seção' }}
@@ -114,6 +114,8 @@
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 
+definePageMeta({ layout: false })
+
 const route = useRoute()
 const config = useRuntimeConfig()
 const baseURL = import.meta.server ? (config.apiBaseUrl || config.public.apiBaseUrl) : config.public.apiBaseUrl
@@ -138,11 +140,8 @@ const displayPages = computed(() => {
 
 const reportWidth = computed(() => `${report.value?.paperWidthMm || 210}mm`)
 const reportPageStyle = computed(() => ({
-  width: reportWidth.value,
-  minWidth: reportWidth.value,
-  minHeight: `${report.value?.paperHeightMm || 297}mm`,
-  padding: '20mm',
-  boxSizing: 'border-box'
+  '--report-width': reportWidth.value,
+  '--report-height': `${report.value?.paperHeightMm || 297}mm`,
 }))
 // Sem @page size o navegador imprime na folha padrão (A4/Carta), seja qual for
 // o formato do documento. O @page não aceita variável CSS, então vai pelo head.
@@ -182,6 +181,29 @@ const formatDate = (dateString) => {
 </script>
 
 <style>
+.report-reader { min-width: 0; }
+.report-reader .report-page {
+  width: min(100%, var(--report-width));
+  min-width: 0;
+  min-height: var(--report-height);
+  padding: 20mm;
+}
+.report-reader .report-metadata { overflow-wrap: anywhere; }
+.report-reader .report-section-heading > div { flex: 1; }
+@media screen and (max-width: 767px) {
+  .report-reader > header { padding: 10px 12px; }
+  .report-reader > header button { min-height: 44px; width: 100%; justify-content: center; }
+  .report-reader .report-body { padding: 16px 12px; }
+  .report-reader .report-metadata { padding: 16px; margin-bottom: 16px; }
+  .report-reader .report-page { min-height: 0; padding: 16px; }
+  .report-reader .report-section-heading { flex-wrap: wrap; gap: 8px; align-items: flex-start; }
+  .report-reader .report-section-heading > div { flex-basis: 100%; }
+  .report-reader .report-section-heading > span { margin-left: 0; }
+  .report-reader .report-html-content { overflow-wrap: anywhere !important; }
+  .report-reader .report-html-content pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .report-reader .report-html-content table { display: block; max-width: 100%; overflow-x: auto; }
+}
+
 /* Estilos Tipográficos Idênticos ao Editor */
 .report-html-content {
   font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif !important;
@@ -279,6 +301,8 @@ const formatDate = (dateString) => {
 
 /* Estilos Específicos para Impressão (Imprimir / Salvar PDF do Navegador) */
 @media print {
+  .report-reader .report-page { width: var(--report-width); min-width: var(--report-width); }
+
   .no-print {
     display: none !important;
   }

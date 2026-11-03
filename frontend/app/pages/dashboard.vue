@@ -23,6 +23,9 @@
 
     <!-- Lista de Relatórios -->
     <div v-if="activeTab === 'reports'">
+      <div v-if="!pending && !error && reports.length > 0" class="mb-4" role="search">
+        <input v-model="reportQuery" type="search" placeholder="Buscar nos meus boletins por título, descrição ou conteúdo..." aria-label="Buscar nos meus boletins" class="w-full rounded border border-gray-300 bg-white text-gray-900 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+      </div>
       <div v-if="pending" class="flex justify-center py-12">
         <div class="animate-spin h-8 w-8 border-4 border-[#003366] border-t-transparent rounded-full"></div>
       </div>
@@ -31,6 +34,9 @@
       </div>
       <div v-else-if="reports.length === 0" class="text-center py-12 bg-white rounded shadow-sm border border-gray-200">
         <p class="text-gray-500">Você ainda não possui boletins registrados.</p>
+      </div>
+      <div v-else-if="filteredReports.length === 0" class="text-center py-12 bg-white rounded shadow-sm border border-gray-200">
+        <p class="text-gray-500">Nenhum boletim encontrado para “{{ reportQuery.trim() }}”.</p>
       </div>
       <div v-else class="bg-white rounded shadow-sm border border-gray-200 overflow-x-auto">
         <table class="w-full text-left text-sm text-gray-600 min-w-[600px]">
@@ -44,7 +50,7 @@
             </tr>
           </thead>
           <tbody>
-            <tr v-for="r in reports" :key="r.id" class="border-b border-gray-100 hover:bg-gray-50">
+            <tr v-for="r in filteredReports" :key="r.id" class="border-b border-gray-100 hover:bg-gray-50">
               <td class="px-6 py-3 whitespace-nowrap">{{ formatDate(r.createdAt) }}</td>
               <td class="px-6 py-3 font-medium text-gray-900">{{ r.title || 'Sem Título' }}</td>
 		      <td class="px-6 py-3 text-center">
@@ -73,7 +79,7 @@
         <p class="text-sm text-gray-600 mt-1">Busque pelo assunto ou pelo texto do padrão e crie uma cópia que você poderá editar livremente.</p>
       </div>
       <form @submit.prevent="fetchTemplates" class="flex gap-2 mb-6">
-        <input v-model="templateQuery" type="search" placeholder="Buscar no título, descrição ou conteúdo..." class="flex-1 rounded border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+        <input v-model="templateQuery" type="search" placeholder="Buscar no título, descrição ou conteúdo..." class="flex-1 min-w-0 rounded border border-gray-300 bg-white text-gray-900 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
         <button class="bg-[#003366] hover:bg-[#002244] text-white px-4 py-2 rounded font-bold text-sm">Buscar</button>
       </form>
       <div v-if="templatesPending" class="flex justify-center py-12"><div class="animate-spin h-8 w-8 border-4 border-[#003366] border-t-transparent rounded-full"></div></div>
@@ -81,34 +87,11 @@
       <div v-else-if="templates.length === 0" class="text-center py-12 bg-white rounded shadow-sm border border-gray-200 text-gray-500">Nenhum modelo encontrado.</div>
       <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
         <article v-for="template in templates" :key="template.id" class="bg-white border border-gray-200 rounded-lg shadow-sm p-5 flex flex-col gap-3">
-		  <template v-if="editingTemplate === template.id">
-			<input v-model="templateForm.title" class="w-full border border-gray-300 rounded px-2 py-1 font-bold text-[#003366]" placeholder="Nome do modelo" />
-			<textarea v-model="templateForm.description" class="w-full border border-gray-300 rounded px-2 py-1 text-sm text-gray-900 bg-white" rows="2" placeholder="Descrição"></textarea>
-			
-			<!-- Edição de Skills do Modelo -->
-			<div class="border border-violet-200 bg-violet-50/50 rounded p-2.5 space-y-2">
-			  <div class="flex justify-between items-center">
-				<label class="text-xs font-bold text-violet-900 uppercase">Skills da IA (Prompts Pré-definidos)</label>
-				<button type="button" @click="addSkillToForm" class="text-xs font-bold bg-violet-600 hover:bg-violet-700 text-white px-2 py-0.5 rounded">+ Nova Skill</button>
-			  </div>
-			  <div v-if="templateForm.skills.length === 0" class="text-xs text-gray-500 italic">Nenhuma skill configurada para este modelo.</div>
-			  <div v-for="(sk, sIdx) in templateForm.skills" :key="sIdx" class="bg-white border border-violet-200 rounded p-2 text-xs space-y-1">
-				<div class="flex justify-between items-center gap-1">
-				  <input v-model="sk.name" class="flex-1 font-bold border border-gray-300 rounded px-1.5 py-0.5 text-xs text-violet-950" placeholder="Nome da skill (ex: Tom Formal)" />
-				  <button type="button" @click="removeSkillFromForm(sIdx)" class="text-red-500 hover:text-red-700 text-xs font-bold px-1">✕</button>
-				</div>
-				<textarea v-model="sk.promptText" rows="2" class="w-full border border-gray-300 rounded px-1.5 py-0.5 text-xs bg-white text-gray-800" placeholder="Instruções para a IA enviadas antes do prompt..."></textarea>
-			  </div>
-			</div>
-
-			<label class="text-xs text-gray-600">Atualizar conteúdo usando meu texto final:
-			  <select v-model="templateForm.reportId" class="mt-1 w-full border border-gray-300 rounded px-2 py-1 text-sm bg-white"><option value="">Manter conteúdo atual</option><option v-for="report in reports" :key="report.id" :value="report.id">{{ report.title || 'Sem título' }}</option></select>
-			</label>
-			<div class="flex gap-2"><button @click="updateTemplate(template)" class="bg-[#003366] text-white px-3 py-1.5 rounded text-xs font-bold">Salvar alterações</button><button @click="editingTemplate = null" class="text-gray-600 text-xs font-bold">Cancelar</button></div>
-		  </template>
-		  <template v-else>
 			<div>
-			  <h4 class="font-bold text-[#003366] text-lg">{{ template.title }}</h4>
+			  <div class="flex items-start justify-between gap-2">
+				<h4 class="font-bold text-[#003366] text-lg">{{ template.title }}</h4>
+				<span class="shrink-0 px-1.5 py-0.5 bg-gray-100 text-gray-700 rounded text-[11px] font-bold" title="Versão publicada">v{{ template.version || 1 }}</span>
+			  </div>
 			  <p class="text-sm text-gray-600 mt-1 whitespace-pre-line">{{ template.description || 'Modelo sem descrição.' }}</p>
 			  
 			  <!-- Badges de Skills -->
@@ -118,19 +101,30 @@
 				</span>
 			  </div>
 			</div>
-		  </template>
           <div class="text-xs text-gray-500 mt-auto">Por {{ template.createdBy?.name || 'Comunidade' }} · {{ template.pages?.length || 0 }} página(s)</div>
-		  <template v-if="editingTemplate !== template.id"><button @click="useTemplate(template)" :disabled="creatingTemplate === template.id" class="bg-[#003366] hover:bg-[#002244] disabled:opacity-60 text-white px-3 py-2 rounded font-bold text-xs uppercase">{{ creatingTemplate === template.id ? 'Criando...' : 'Usar este modelo' }}</button>
-		  <div v-if="template.createdById === user?.id" class="flex gap-3 text-xs font-bold"><button @click="startTemplateEdit(template)" class="text-blue-600 hover:underline">Editar / atualizar</button><button @click="deleteTemplate(template)" class="text-red-600 hover:underline">Excluir</button></div></template>
+		  <button @click="useTemplate(template)" :disabled="creatingTemplate === template.id" class="bg-[#003366] hover:bg-[#002244] disabled:opacity-60 text-white px-3 py-2 rounded font-bold text-xs uppercase">{{ creatingTemplate === template.id ? 'Criando...' : 'Usar este modelo' }}</button>
+		  <div v-if="template.createdById === user?.id" class="flex flex-wrap gap-x-3 gap-y-1 text-xs font-bold">
+			<button @click="openTemplateEditor(template)" :disabled="openingTemplate === template.id" class="text-blue-600 hover:underline disabled:opacity-60">{{ openingTemplate === template.id ? 'Abrindo...' : 'Editar / atualizar' }}</button>
+			<button @click="historyTemplate = template" class="text-gray-700 hover:underline">Histórico</button>
+			<button @click="deleteTemplate(template)" class="text-red-600 hover:underline">Excluir</button>
+		  </div>
         </article>
       </div>
     </div>
+
+    <TemplateHistoryModal
+      :isOpen="!!historyTemplate"
+      :templateId="historyTemplate?.id"
+      :templateTitle="historyTemplate?.title"
+      @close="historyTemplate = null"
+      @restored="fetchTemplates"
+    />
 
     <!-- Modal de Configurações -->
     <SettingsModal 
       :isOpen="isSettingsOpen" 
       :provider="apiProvider" 
-      :apiKey="apiKey" 
+      :configs="aiConfigs" 
       @close="isSettingsOpen = false" 
       @save="saveSettings" 
     />
@@ -138,10 +132,10 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { useLocalStorage } from '@vueuse/core'
 import SettingsModal from '~/components/SettingsModal.vue'
+import TemplateHistoryModal from '~/components/TemplateHistoryModal.vue'
 
 definePageMeta({
   middleware: [
@@ -159,20 +153,52 @@ const apiBase = import.meta.server ? (config.apiBaseUrl || config.public.apiBase
 
 const activeTab = ref('reports')
 const isSettingsOpen = ref(false)
-const apiProvider = useLocalStorage('tornado-provider', 'gemini')
-const apiKey = useLocalStorage('tornado-apikey', '')
+const { provider: apiProvider, configs: aiConfigs, save: saveAiSettings } = useAiSettings()
 
 const reports = ref([])
 const pending = ref(true)
 const error = ref(null)
+
+const reportQuery = ref('')
+
+// Texto pesquisável de um boletim: metadados e conteúdo das páginas sem HTML.
+// Acentos são ignorados para que "previsao" encontre "previsão".
+const normalize = (text) => (text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+const reportSearchText = (r) => normalize([
+  r.title, r.description, r.publishText, r.sourceTemplate?.title,
+  ...(r.pages || []).flatMap(p => [p.title, p.sectionTitle, p.subSectionTitle, (p.content || '').replace(/<[^>]*>/g, ' ')])
+].join(' '))
+
+const filteredReports = computed(() => {
+  const terms = normalize(reportQuery.value).split(/\s+/).filter(Boolean)
+  if (terms.length === 0) return reports.value
+  return reports.value.filter(r => {
+    const text = reportSearchText(r)
+    return terms.every(t => text.includes(t))
+  })
+})
 
 const templates = ref([])
 const templatesPending = ref(false)
 const templatesError = ref(null)
 const templateQuery = ref('')
 const creatingTemplate = ref(null)
-const editingTemplate = ref(null)
-const templateForm = ref({ title: '', description: '', skills: [], reportId: '' })
+const openingTemplate = ref(null)
+const historyTemplate = ref(null)
+
+// Abre o rascunho privado do modelo no editor completo. O conteúdo só chega
+// à comunidade quando o autor publica uma nova versão a partir do editor.
+const openTemplateEditor = async (template) => {
+  openingTemplate.value = template.id
+  try {
+    const { reportId } = await $fetch(`${apiBase}/templates/${template.id}/edit`, { method: 'POST', headers: { Authorization: `Bearer ${token.value}` } })
+    await router.push(`/editor/${reportId}`)
+  } catch (err) {
+    alert(err?.data?.error || 'Não foi possível abrir o modelo no editor.')
+  } finally {
+    openingTemplate.value = null
+  }
+}
 
 const fetchReports = async () => {
   pending.value = true
@@ -209,40 +235,6 @@ const useTemplate = async (template) => {
     alert(err?.data?.error || 'Não foi possível criar o boletim a partir do modelo.')
   } finally {
     creatingTemplate.value = null
-  }
-}
-
-const addSkillToForm = () => {
-  templateForm.value.skills.push({
-    id: Date.now().toString(),
-    name: '',
-    promptText: ''
-  })
-}
-
-const removeSkillFromForm = (idx) => {
-  templateForm.value.skills.splice(idx, 1)
-}
-
-const startTemplateEdit = (template) => {
-  editingTemplate.value = template.id
-  templateForm.value = {
-    title: template.title,
-    description: template.description || '',
-    skills: JSON.parse(JSON.stringify(template.skills || [])),
-    reportId: ''
-  }
-}
-
-const updateTemplate = async (template) => {
-  if (!templateForm.value.title.trim()) return alert('Informe o nome do modelo.')
-  try {
-    await $fetch(`${apiBase}/templates/${template.id}`, { method: 'PUT', headers: { Authorization: `Bearer ${token.value}` }, body: templateForm.value })
-    editingTemplate.value = null
-    await fetchTemplates()
-    await fetchReports()
-  } catch (err) {
-    alert(err?.data?.error || 'Não foi possível atualizar o modelo.')
   }
 }
 
@@ -289,8 +281,7 @@ const formatDate = (dateStr) => {
 }
 
 const saveSettings = (config) => {
-  apiProvider.value = config.provider
-  apiKey.value = config.apiKey
+  saveAiSettings(config)
   alert("Configurações salvas com sucesso!")
 }
 

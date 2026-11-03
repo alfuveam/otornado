@@ -22,6 +22,10 @@
             Meu Painel
           </NuxtLink>
 
+          <NuxtLink to="/ajuda" class="text-blue-200 hover:text-white font-medium text-sm">
+            Ajuda
+          </NuxtLink>
+
           <button v-if="!isAuthenticated" @click="loginWithGoogle" class="bg-white text-[#003366] hover:bg-gray-100 px-4 py-2 rounded font-bold text-sm transition-colors shadow-sm flex items-center gap-2 uppercase">
             <svg class="w-4 h-4 shrink-0" fill="currentColor" viewBox="0 0 24 24"><path d="M21.35,11.1H12.18V13.83H18.69C18.36,17.64 15.19,19.27 12.19,19.27C8.36,19.27 5,16.25 5,12C5,7.9 8.2,4.73 12.2,4.73C15.29,4.73 17.1,6.7 17.1,6.7L19,4.72C19,4.72 16.56,2 12.1,2C6.42,2 2.03,6.8 2.03,12C2.03,17.05 6.16,22 12.25,22C17.6,22 21.5,18.33 21.5,12.91C21.5,11.76 21.35,11.1 21.35,11.1V11.1Z" /></svg>
             Entrar

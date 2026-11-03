@@ -1,5 +1,5 @@
 <template>
-  <div class="h-screen flex flex-col bg-gray-100 overflow-hidden">
+  <div :style="{ '--editor-viewport-height': viewportHeight }" class="editor-page h-screen flex flex-col bg-gray-100 overflow-hidden">
     <!-- Header -->
     <header class="bg-[#003366] text-white px-4 py-3 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 shrink-0">
       <div class="flex items-center gap-2 sm:gap-4 flex-wrap w-full sm:w-auto">
@@ -9,7 +9,7 @@
         <div class="h-6 w-px bg-blue-800 hidden sm:block"></div>
         <input 
           v-model="report.title" 
-          placeholder="Título do Boletim" 
+          :placeholder="sourceTemplate ? 'Nome do modelo' : 'Título do Boletim'" 
           class="bg-transparent border-none text-base sm:text-lg font-bold placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-blue-500 px-2 w-full sm:w-80 md:w-96"
         />
         <div class="flex items-center gap-2 mt-2 sm:mt-0 w-full sm:w-auto justify-end">
@@ -17,12 +17,21 @@
           <span v-else class="text-xs text-blue-300">Salvo (Auto-save)</span>
         </div>
       </div>
-      <div class="flex items-center gap-2 sm:gap-3 w-full sm:w-auto justify-end">
+      <button class="mobile-actions-toggle md:hidden" type="button" :aria-expanded="mobileActionsOpen" aria-controls="editor-actions" @click="mobileActionsOpen = !mobileActionsOpen">{{ mobileActionsOpen ? 'Fechar ações' : 'Ações do boletim' }}</button>
+      <div id="editor-actions" :class="{ 'mobile-actions-open': mobileActionsOpen }" class="editor-actions flex items-center gap-2 sm:gap-3 w-full sm:w-auto justify-end">
         <button @click="isSkillsModalOpen = true" class="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-2 rounded text-xs sm:text-sm font-bold uppercase transition-colors shadow-sm flex items-center gap-1.5 w-full sm:w-auto justify-center" title="Gerenciar Skills de IA do Boletim">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
-          Skills IA ({{ availableSkills.length }})
+          {{ sourceTemplate ? 'Detalhes e skills' : 'Skills IA' }} ({{ availableSkills.length }})
         </button>
-		<button @click="createTemplate" :disabled="creatingTemplate || !report.id" class="bg-violet-600 hover:bg-violet-700 disabled:opacity-50 px-3 sm:px-4 py-2 rounded text-xs sm:text-sm font-bold uppercase w-full sm:w-auto justify-center">
+		<template v-if="sourceTemplate">
+		  <button @click="isHistoryOpen = true" class="bg-white/10 hover:bg-white/20 px-3 py-2 rounded text-xs sm:text-sm font-bold uppercase w-full sm:w-auto justify-center" title="Ver e restaurar versões anteriores do modelo">
+		    Histórico
+		  </button>
+		  <button @click="publishTemplateVersion" :disabled="creatingTemplate" class="bg-violet-600 hover:bg-violet-700 disabled:opacity-50 px-3 sm:px-4 py-2 rounded text-xs sm:text-sm font-bold uppercase w-full sm:w-auto justify-center">
+		    {{ creatingTemplate ? 'Publicando...' : `Publicar versão ${sourceTemplate.version + 1}` }}
+		  </button>
+		</template>
+		<button v-else @click="createTemplate" :disabled="creatingTemplate || !report.id" class="bg-violet-600 hover:bg-violet-700 disabled:opacity-50 px-3 sm:px-4 py-2 rounded text-xs sm:text-sm font-bold uppercase w-full sm:w-auto justify-center">
 		  {{ creatingTemplate ? 'Publicando...' : 'Publicar como modelo' }}
 		</button>
         <button @click="generatePDF" :disabled="compiling" class="bg-green-600 hover:bg-green-700 text-white px-3 sm:px-4 py-2 rounded text-xs sm:text-sm font-bold uppercase transition-colors shadow-sm flex items-center gap-2 w-full sm:w-auto justify-center">
@@ -39,15 +48,20 @@
       </div>
     </header>
 
+    <div v-if="sourceTemplate" class="bg-violet-50 border-b border-violet-200 text-violet-900 px-4 py-1.5 text-xs shrink-0">
+      Editando o modelo <strong>“{{ sourceTemplate.title }}”</strong> — versão publicada: <strong>v{{ sourceTemplate.version }}</strong>.
+      Nome, descrição, skills e páginas ficam salvos neste rascunho e só chegam à comunidade quando você publicar uma nova versão.
+    </div>
+
     <div v-if="pending" class="flex-1 flex items-center justify-center">
       <div class="animate-spin h-8 w-8 border-4 border-[#003366] border-t-transparent rounded-full"></div>
     </div>
 
     <!-- Main Workspace -->
-    <ResizableWorkspace v-else>
+    <ResizableWorkspace v-else v-model:mobile-panel="mobilePanel">
       <template #structure>
             <!-- Left Sidebar (Pages Tree View: Seções, Sub-seções & Páginas) -->
-      <aside class="w-full h-full bg-white border-b md:border-b-0 border-gray-200 flex flex-col min-h-[200px] md:min-h-0">
+      <aside class="w-full h-full bg-white border-b md:border-b-0 border-gray-200 flex flex-col min-h-0">
         <div class="p-3 border-b border-gray-200 bg-gray-50 flex justify-between items-center shrink-0">
           <div class="flex items-center gap-2">
             <svg class="w-4 h-4 text-[#003366]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h7"></path></svg>
@@ -144,6 +158,7 @@
               v-if="expandedNodes[`sec-${sIdx}`] !== false"
               class="tree-children ml-[7px] pl-4 border-l border-gray-300 my-1 space-y-2 relative"
             >
+              <HeadingOutline :headings="sec.headings" @select="selectHeading" />
               <!-- Level 2: Sub-sections -->
               <div 
                 v-for="(subSec, subIdx) in sec.subSections" 
@@ -201,6 +216,7 @@
                   v-if="expandedNodes[`sub-${sIdx}-${subIdx}`] !== false"
                   class="tree-sub-children ml-[7px] pl-4 border-l border-gray-300 my-1 space-y-1 relative"
                 >
+                  <HeadingOutline :headings="subSec.headings" @select="selectHeading" />
                   <div 
                     v-for="page in subSec.pages" 
                     :key="page.originalIndex"
@@ -225,10 +241,10 @@
                       <span class="truncate">{{ page.title || `Página ${page.originalIndex + 1}` }}</span>
                     </div>
 
-                    <div class="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0 text-xs">
-                      <button @click.stop="movePageUp(page.originalIndex)" :disabled="page.originalIndex === 0" class="p-0.5 text-gray-400 hover:text-blue-600 disabled:opacity-20">▲</button>
-                      <button @click.stop="movePageDown(page.originalIndex)" :disabled="page.originalIndex === report.pages.length - 1" class="p-0.5 text-gray-400 hover:text-blue-600 disabled:opacity-20">▼</button>
-                      <button @click.stop="removePage(page.originalIndex)" class="p-0.5 text-red-400 hover:text-red-600 font-bold">&times;</button>
+                    <div class="flex items-center gap-0.5 page-actions opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100 transition-opacity shrink-0 text-xs">
+                      <button aria-label="Mover página para cima" @click.stop="movePageUp(page.originalIndex)" :disabled="page.originalIndex === 0" class="p-0.5 text-gray-400 hover:text-blue-600 disabled:opacity-20">▲</button>
+                      <button aria-label="Mover página para baixo" @click.stop="movePageDown(page.originalIndex)" :disabled="page.originalIndex === report.pages.length - 1" class="p-0.5 text-gray-400 hover:text-blue-600 disabled:opacity-20">▼</button>
+                      <button aria-label="Excluir página" @click.stop="removePage(page.originalIndex)" class="p-0.5 text-red-400 hover:text-red-600 font-bold">&times;</button>
                     </div>
                   </div>
                 </div>
@@ -259,10 +275,10 @@
                   <span class="truncate">{{ page.title || `Página ${page.originalIndex + 1}` }}</span>
                 </div>
 
-                <div class="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0 text-xs">
-                  <button @click.stop="movePageUp(page.originalIndex)" :disabled="page.originalIndex === 0" class="p-0.5 text-gray-400 hover:text-blue-600 disabled:opacity-20">▲</button>
-                  <button @click.stop="movePageDown(page.originalIndex)" :disabled="page.originalIndex === report.pages.length - 1" class="p-0.5 text-gray-400 hover:text-blue-600 disabled:opacity-20">▼</button>
-                  <button @click.stop="removePage(page.originalIndex)" class="p-0.5 text-red-400 hover:text-red-600 font-bold">&times;</button>
+                <div class="flex items-center gap-0.5 page-actions opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100 transition-opacity shrink-0 text-xs">
+                  <button aria-label="Mover página para cima" @click.stop="movePageUp(page.originalIndex)" :disabled="page.originalIndex === 0" class="p-0.5 text-gray-400 hover:text-blue-600 disabled:opacity-20">▲</button>
+                  <button aria-label="Mover página para baixo" @click.stop="movePageDown(page.originalIndex)" :disabled="page.originalIndex === report.pages.length - 1" class="p-0.5 text-gray-400 hover:text-blue-600 disabled:opacity-20">▼</button>
+                  <button aria-label="Excluir página" @click.stop="removePage(page.originalIndex)" class="p-0.5 text-red-400 hover:text-red-600 font-bold">&times;</button>
                 </div>
               </div>
             </div>
@@ -280,7 +296,7 @@
       </template>
       <template #editor>
       <!-- Middle (Editor) -->
-      <main class="flex-1 flex flex-col min-w-0 border-b md:border-b-0 border-gray-200 bg-white shadow-inner relative min-h-[500px] md:min-h-0">
+      <main class="flex-1 flex flex-col min-w-0 border-b md:border-b-0 border-gray-200 bg-white shadow-inner relative min-h-0">
         <div v-if="report.pages.length === 0" class="flex-1 flex items-center justify-center text-gray-400">
           Crie uma página na barra lateral para começar a editar.
         </div>
@@ -302,6 +318,7 @@
             </button>
           </div>
           <RichEditor 
+            ref="richEditor"
             v-model="report.pages[selectedPageIndex].content" 
             :paper-size="selectedPaperSize" 
 			:custom-paper-dimensions="currentPaperDimensions"
@@ -342,7 +359,7 @@
       </template>
       <template #preview>
       <!-- Right (Preview Panel - HTML & PDF) -->
-      <aside class="w-full h-full min-w-0 bg-gray-50 flex flex-col min-h-[500px] md:min-h-0">
+      <aside class="w-full h-full min-w-0 bg-gray-50 flex flex-col min-h-0">
         <div class="p-3 border-b border-gray-200 bg-gray-100 flex flex-col items-stretch shrink-0 gap-2">
           <div class="flex items-center gap-1 bg-gray-200 p-0.5 rounded text-xs font-bold uppercase">
             <button 
@@ -384,8 +401,14 @@
           </div>
         </div>
         
+        <label v-if="previewMode === 'html'" class="mobile-preview-zoom md:hidden">
+          Zoom da prévia
+          <select v-model="mobilePreviewZoom" aria-label="Zoom da prévia">
+            <option value="fit">Ajustar à tela</option><option value="0.75">75%</option><option value="1">100%</option><option value="1.5">150%</option>
+          </select>
+        </label>
         <!-- Live HTML Preview Mode -->
-        <div v-if="previewMode === 'html'" class="flex-1 p-4 overflow-auto bg-gray-200/80 space-y-6 flex flex-col items-center">
+        <div v-if="previewMode === 'html'" ref="previewContainer" class="preview-scroll flex-1 min-h-0 p-4 overflow-auto bg-gray-200/80 space-y-6 flex flex-col items-center">
           <div class="text-xs font-semibold text-gray-500 uppercase tracking-wider flex justify-between items-center px-1 w-full max-w-[210mm] shrink-0">
             <span>Pré-visualização HTML Nativa</span>
             <span class="text-emerald-600 flex items-center gap-1 font-bold">
@@ -405,7 +428,8 @@
               height: currentPaperDimensions.height,
               minHeight: currentPaperDimensions.height,
               maxHeight: currentPaperDimensions.height,
-              padding: '20mm'
+              padding: '20mm',
+              zoom: previewScale
             }"
           >
             <!-- Running Section Header (Identical to Editor) -->
@@ -462,13 +486,21 @@
       <AiSelectionHelper :skills="availableSkills" />
     </ClientOnly>
 
+    <TemplateHistoryModal
+      :isOpen="isHistoryOpen"
+      :templateId="sourceTemplate?.id"
+      :templateTitle="sourceTemplate?.title"
+      @close="isHistoryOpen = false"
+      @restored="onTemplateRestored"
+    />
+
     <!-- Modal de Gerenciamento de Skills do Boletim -->
     <div v-if="isSkillsModalOpen" class="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50">
       <div class="bg-white rounded-lg shadow-xl w-full max-w-lg mx-4 flex flex-col max-h-[90vh]">
         <div class="flex justify-between items-center p-4 border-b">
           <div class="flex items-center gap-2">
             <svg class="w-5 h-5 text-violet-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
-            <h3 class="text-lg font-bold text-[#003366]">Skills de IA do Boletim</h3>
+            <h3 class="text-lg font-bold text-[#003366]">{{ sourceTemplate ? 'Detalhes e skills do modelo' : 'Skills de IA do Boletim' }}</h3>
           </div>
           <button @click="isSkillsModalOpen = false" class="text-gray-500 hover:text-gray-700">
             <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
@@ -476,7 +508,15 @@
         </div>
         
         <div class="p-4 flex-1 overflow-y-auto space-y-4">
-          <p class="text-xs text-gray-600">
+          <template v-if="sourceTemplate">
+            <label class="block text-xs font-bold text-[#003366] uppercase tracking-wider">Nome do modelo
+              <input v-model="report.title" class="mt-1 w-full border border-gray-300 rounded px-2 py-1.5 text-sm font-normal normal-case tracking-normal text-gray-900 bg-white" />
+            </label>
+            <label class="block text-xs font-bold text-[#003366] uppercase tracking-wider">Descrição
+              <textarea v-model="report.description" rows="3" class="mt-1 w-full border border-gray-300 rounded px-2 py-1.5 text-sm font-normal normal-case tracking-normal text-gray-900 bg-white" placeholder="Ajude outras pessoas a encontrar este modelo"></textarea>
+            </label>
+          </template>
+          <p v-else class="text-xs text-gray-600">
             Skills ativas para este boletim. Você pode adicionar skills adicionais sem alterar o modelo original.
           </p>
           
@@ -494,9 +534,9 @@
 
           <!-- Skills Adicionais do Boletim (editáveis) -->
           <div class="space-y-2">
-            <h4 class="text-xs font-bold text-[#003366] uppercase tracking-wider">Skills Adicionais deste Boletim</h4>
+            <h4 class="text-xs font-bold text-[#003366] uppercase tracking-wider">{{ sourceTemplate ? 'Skills da IA do modelo' : 'Skills Adicionais deste Boletim' }}</h4>
             <div v-if="!report.customSkills || report.customSkills.length === 0" class="text-center py-4 bg-gray-50 border border-dashed border-gray-300 rounded text-xs text-gray-500">
-              Nenhuma skill adicional adicionada especificamente para este boletim.
+              {{ sourceTemplate ? 'Nenhuma skill configurada para este modelo.' : 'Nenhuma skill adicional adicionada especificamente para este boletim.' }}
             </div>
             
             <div v-for="(sk, sIdx) in (report.customSkills || [])" :key="`custom-${sIdx}`" class="bg-violet-50/60 border border-violet-200 rounded p-3 text-xs space-y-1.5">
@@ -508,7 +548,7 @@
             </div>
             
             <button @click="addReportSkill" class="w-full py-2 bg-violet-100 hover:bg-violet-200 text-violet-800 rounded font-bold text-xs border border-violet-300 border-dashed flex items-center justify-center gap-1">
-              + Adicionar Skill Adicional ao Boletim
+              {{ sourceTemplate ? '+ Nova skill do modelo' : '+ Adicionar Skill Adicional ao Boletim' }}
             </button>
           </div>
         </div>
@@ -524,11 +564,14 @@
 </template>
 
 <script setup>
-import { ref, watch, onMounted, computed } from 'vue'
+import { ref, watch, onMounted, onBeforeUnmount, computed, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { useLocalStorage, watchDebounced } from '@vueuse/core'
+import { watchDebounced, useElementSize, useMediaQuery } from '@vueuse/core'
 import RichEditor from '~/components/RichEditor.vue'
+import HeadingOutline from '~/components/HeadingOutline.vue'
+import { getDocumentOutline } from '~/utils/documentOutline'
 import ResizableWorkspace from '~/components/ResizableWorkspace.vue'
+import TemplateHistoryModal from '~/components/TemplateHistoryModal.vue'
 
 definePageMeta({
   middleware: [
@@ -558,7 +601,35 @@ const lastPdfBlob = ref(null)
 const sharingPdf = ref(false)
 const previewMode = ref('html')
 const creatingTemplate = ref(false)
+// Preenchido quando este documento é o rascunho de edição de um modelo.
+const sourceTemplate = ref(null)
+const isHistoryOpen = ref(false)
 
+const viewportHeight = ref('100dvh')
+const updateViewportHeight = () => {
+  viewportHeight.value = `${window.visualViewport?.height || window.innerHeight}px`
+}
+onMounted(() => {
+  updateViewportHeight()
+  window.visualViewport?.addEventListener('resize', updateViewportHeight)
+  window.addEventListener('resize', updateViewportHeight)
+})
+onBeforeUnmount(() => {
+  window.visualViewport?.removeEventListener('resize', updateViewportHeight)
+  window.removeEventListener('resize', updateViewportHeight)
+})
+const mobilePanel = ref(1)
+const mobileActionsOpen = ref(false)
+const mobilePreviewZoom = ref('fit')
+const previewContainer = ref(null)
+const { width: previewWidth } = useElementSize(previewContainer)
+const isMobileEditor = useMediaQuery('(max-width: 767px)')
+const previewScale = computed(() => {
+  if (!isMobileEditor.value) return 1
+  if (mobilePreviewZoom.value !== 'fit') return Number(mobilePreviewZoom.value)
+  const paperPixels = (Number(report.value.paperWidthMm) || 210) * 96 / 25.4
+  return Math.min(1, Math.max(0.05, previewWidth.value / paperPixels))
+})
 const selectedPageIndex = ref(0)
 const loadingIA = ref(false)
 const selectedPaperSize = ref('a4')
@@ -579,44 +650,7 @@ const currentPaperDimensions = computed(() => {
 })
 
 const pageSearchQuery = ref('')
-const expandedPages = ref({ 0: true })
-
-const toggleExpandPage = (index) => {
-  expandedPages.value[index] = !expandedPages.value[index]
-}
-
-const getPageHeadings = (htmlContent) => {
-  if (!htmlContent) return []
-  try {
-    const parser = new DOMParser()
-    const doc = parser.parseFromString(htmlContent, 'text/html')
-    const headings = doc.querySelectorAll('h1, h2, h3')
-    return Array.from(headings).map((h, i) => ({
-      id: `heading-${i}`,
-      level: h.tagName.toLowerCase(),
-      text: h.textContent || 'Sem título'
-    }))
-  } catch (e) {
-    return []
-  }
-}
-
-const filteredPages = computed(() => {
-  if (!report.value.pages) return []
-  return report.value.pages
-    .map((page, index) => ({
-      ...page,
-      originalIndex: index,
-      headings: getPageHeadings(page.content)
-    }))
-    .filter(page => {
-      if (!pageSearchQuery.value.trim()) return true
-      const q = pageSearchQuery.value.toLowerCase()
-      const titleMatch = (page.title || '').toLowerCase().includes(q)
-      const headingMatch = page.headings.some(h => h.text.toLowerCase().includes(q))
-      return titleMatch || headingMatch
-    })
-})
+const richEditor = ref(null)
 
 const movePageUp = (index) => {
   if (index <= 0) return
@@ -652,8 +686,10 @@ const duplicatePage = (index) => {
   selectedPageIndex.value = index + 1
 }
 
-const selectHeading = (pageIndex) => {
-  selectedPageIndex.value = pageIndex
+const selectHeading = async (heading) => {
+  selectPage(heading.pageIndex)
+  await nextTick()
+  richEditor.value?.focusHeading(heading.headingIndex)
 }
 
 const report = ref({
@@ -670,8 +706,7 @@ const report = ref({
 })
 
 // IA config
-const apiProvider = useLocalStorage('tornado-provider', 'gemini')
-const apiKey = useLocalStorage('tornado-apikey', '')
+const { apiKey, requestAuth: aiRequestAuth } = useAiSettings()
 
 const html2pdfReady = ref(false)
 
@@ -716,6 +751,9 @@ const fetchReport = async () => {
     })
     const found = allReports.find(r => r.id === reportId)
     if (found) {
+      delete found.sourceTemplate
+      delete found.isTemplate
+      await loadSourceTemplate(found.editingTemplateId)
       report.value = found
 		  report.value.documentType ||= 'boletim'
 		  report.value.paperWidthMm ||= 210
@@ -842,6 +880,53 @@ const createTemplate = async () => {
   } finally {
     creatingTemplate.value = false
   }
+}
+
+// Rascunho de um modelo: busca nome e versão publicada para o cabeçalho.
+const loadSourceTemplate = async (templateId) => {
+  if (!templateId) {
+    sourceTemplate.value = null
+    return
+  }
+  try {
+    const t = await $fetch(`${apiBase}/templates/${templateId}`)
+    sourceTemplate.value = { id: t.id, title: t.title, version: t.version || 1 }
+  } catch (e) {
+    sourceTemplate.value = null
+  }
+}
+
+// Publica o rascunho (nome, descrição, skills e páginas) como nova versão do modelo.
+const publishTemplateVersion = async () => {
+  if (!sourceTemplate.value || !report.value.id) return
+  const note = window.prompt(`O que mudou na versão ${sourceTemplate.value.version + 1}? (opcional)`, '')
+  if (note === null) return
+  creatingTemplate.value = true
+  try {
+    await forceSave()
+    const res = await $fetch(`${apiBase}/templates/${sourceTemplate.value.id}`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${token.value}` },
+      body: {
+        reportId: report.value.id,
+        title: report.value.title,
+        description: report.value.description || '',
+        skills: report.value.customSkills || [],
+        note: note.trim()
+      }
+    })
+    sourceTemplate.value = { ...sourceTemplate.value, title: res.template.title, version: res.template.version }
+    alert(res.changed ? `Versão ${res.template.version} do modelo publicada.` : 'Nenhuma alteração em relação à versão publicada.')
+  } catch (e) {
+    alert(e?.data?.error || 'Não foi possível publicar a nova versão do modelo.')
+  } finally {
+    creatingTemplate.value = false
+  }
+}
+
+const onTemplateRestored = async (template) => {
+  // O rascunho foi substituído no servidor; recarrega para não sobrescrevê-lo.
+  await fetchReport()
 }
 
 // --- Drag and Drop State & Handlers ---
@@ -1124,6 +1209,14 @@ const sectionTree = computed(() => {
     }
   })
 
+  // Derive titles inside their actual section/subsection, preserving page destinations.
+  for (const section of tree) {
+    section.headings = getDocumentOutline(section.directPages, pageSearchQuery.value)
+    for (const subSection of section.subSections) {
+      subSection.headings = getDocumentOutline(subSection.pages, pageSearchQuery.value)
+    }
+  }
+
   return tree
 })
 
@@ -1249,6 +1342,7 @@ const removePage = (index) => {
 }
 
 const selectPage = (index) => {
+  mobilePanel.value = 1
   selectedPageIndex.value = index
 }
 
@@ -1312,9 +1406,9 @@ const generatePDF = async () => {
     const cs = editorEl ? window.getComputedStyle(editorEl) : null
     
     // Largura real do texto no editor (em pixels), descontando padding
-    const editorContentWidth = editorEl 
+    const editorContentWidth = !isMobileEditor.value && editorEl?.clientWidth
       ? editorEl.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)
-      : 600
+      : Math.max(1, (Number(report.value.paperWidthMm) || 210) - 40) * 96 / 25.4
 
     container = document.createElement('div')
     container.className = 'pdf-compiled-container'
@@ -1643,8 +1737,7 @@ const generateIA = async () => {
       method: 'POST',
       headers: { Authorization: `Bearer ${token.value}` },
       body: {
-        provider: apiProvider.value,
-        apiKey: apiKey.value,
+        ...aiRequestAuth(),
         text: currentPageContent, 
         image: '' 
       }
@@ -1667,6 +1760,29 @@ const generateIA = async () => {
 </script>
 
 <style>
+.editor-page { height: 100dvh; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+@media (max-width: 767px) {
+  .editor-page { height: var(--editor-viewport-height, 100dvh); }
+  .editor-page #workspace-editor h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .editor-page #workspace-editor main > div > div > button { flex-shrink: 0; min-height: 44px; }
+  .editor-page > header { padding: 8px 12px; gap: 6px; flex-direction: column; align-items: stretch; }
+  .editor-page > header > div:first-child { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 8px; width: 100%; }
+  .editor-page > header > div:first-child > div:last-child { grid-column: 1 / -1; margin: 0; }
+  .editor-page > header input { width: 100%; min-width: 0; font-size: 16px; }
+  .mobile-actions-toggle { min-height: 36px; text-align: right; font-size: 13px; }
+  .editor-page .editor-actions { display: none; }
+  .editor-page .editor-actions.mobile-actions-open { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+  .editor-actions button { min-height: 44px; width: 100%; }
+  .editor-page .workspace-panel > * { min-height: 0; height: 100%; }
+  .editor-page .page-actions button { min-width: 36px; min-height: 44px; }
+  .editor-page .tree-node input { font-size: 16px; min-height: 36px; }
+  .editor-page #workspace-structure button { min-height: 36px; min-width: 36px; }
+  .mobile-preview-zoom { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 12px; font-size: 14px; background: white; color: #475569; }
+  .mobile-preview-zoom select { min-height: 36px; font-size: 16px; color: #334155; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 4px; }
+  .editor-page .preview-scroll { align-items: flex-start; }
+  .editor-page .paper-sheet-preview { margin-left: auto; margin-right: auto; transition: none; }
+}
+
 .pdf-compiled-container {
   background: #ffffff !important;
 }

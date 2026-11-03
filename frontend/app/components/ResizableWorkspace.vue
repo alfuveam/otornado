@@ -1,5 +1,10 @@
 <template>
-  <div ref="workspace" class="resizable-workspace" :class="{ 'middle-collapsed': collapsed[1] }" :style="columnStyle">
+  <nav class="workspace-mobile-tabs" aria-label="Painéis do editor">
+    <button v-for="(label, index) in ['Seções', 'Editar', 'Prévia']" :key="label" type="button"
+      :aria-controls="panelIds[index]" :aria-pressed="mobilePanel === index"
+      @click="mobilePanel = index">{{ label }}</button>
+  </nav>
+  <div ref="workspace" class="resizable-workspace" :class="{ 'middle-collapsed': collapsed[1], [`mobile-panel-${mobilePanel}`]: true }" :style="columnStyle">
     <div id="workspace-structure" class="workspace-panel" :class="{ 'is-collapsed': collapsed[0] }"><slot name="structure" /></div>
     <div
       v-for="(label, index) in ['Estrutura e editor', 'Editor e pré-visualização']"
@@ -53,6 +58,8 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { useLocalStorage } from '@vueuse/core'
+
+const mobilePanel = defineModel('mobilePanel', { default: 1 })
 
 const defaultWidths = [18, 41, 41]
 const widths = useLocalStorage('otornado-editor-column-widths', [...defaultWidths], { initOnMounted: true })
@@ -136,11 +143,19 @@ const resizeWithKeyboard = (event, index) => {
 </script>
 
 <style scoped>
+.workspace-mobile-tabs { display: flex; flex-shrink: 0; background: white; border-bottom: 1px solid #cbd5e1; }
+.workspace-mobile-tabs button { flex: 1; min-height: 44px; color: #475569; font-weight: 700; border-bottom: 3px solid transparent; }
+.workspace-mobile-tabs button[aria-pressed="true"] { color: #003366; border-bottom-color: #003366; background: #eff6ff; }
+@media (max-width: 767px) {
+  .resizable-workspace .workspace-panel { display: none; min-height: 0; flex: 1; overflow: hidden; }
+  .mobile-panel-0 #workspace-structure, .mobile-panel-1 #workspace-editor, .mobile-panel-2 #workspace-preview { display: flex; }
+}
 .resizable-workspace { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; }
 .workspace-panel { display: flex; flex-direction: column; min-width: 0; }
 .workspace-divider { display: none; }
 .workspace-resize-overlay { position: fixed; inset: 0; z-index: 100; cursor: col-resize; user-select: none; }
 @media (min-width: 768px) {
+  .workspace-mobile-tabs { display: none; }
   .resizable-workspace { display: grid; overflow: hidden; }
   .workspace-panel { grid-row: 1; min-height: 0; overflow: hidden; }
   .workspace-panel.is-collapsed { visibility: hidden; pointer-events: none; }

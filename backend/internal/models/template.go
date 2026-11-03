@@ -24,8 +24,10 @@ type Template struct {
 	DocumentType   string          `gorm:"default:'boletim'" json:"documentType"`
 	PaperWidthMM   float64         `gorm:"default:210" json:"paperWidthMm"`
 	PaperHeightMM  float64         `gorm:"default:297" json:"paperHeightMm"`
-	CreatedAt      time.Time       `json:"createdAt"`
-	UpdatedAt      time.Time       `json:"updatedAt"`
+	// Version is the number of the currently published TemplateVersion.
+	Version   int       `gorm:"not null;default:1" json:"version"`
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
 }
 
 type CreateTemplateRequest struct {
@@ -35,12 +37,37 @@ type CreateTemplateRequest struct {
 	Skills      []TemplateSkill `json:"skills"`
 }
 
+// TemplateVersion is an immutable snapshot of a template. A new one is stored
+// every time the template changes (edit, publish from the editor or restore),
+// so authors can review and roll back previous states.
+type TemplateVersion struct {
+	ID            string          `gorm:"primaryKey;type:uuid;default:gen_random_uuid()" json:"id"`
+	TemplateID    string          `gorm:"type:uuid;not null;uniqueIndex:idx_template_versions_template_version" json:"templateId"`
+	Version       int             `gorm:"not null;uniqueIndex:idx_template_versions_template_version" json:"version"`
+	Title         string          `json:"title"`
+	Description   string          `json:"description"`
+	Note          string          `json:"note"`
+	Pages         []ReportPage    `gorm:"type:jsonb;serializer:json" json:"pages"`
+	Skills        []TemplateSkill `gorm:"type:jsonb;serializer:json" json:"skills"`
+	DocumentType  string          `json:"documentType"`
+	PaperWidthMM  float64         `json:"paperWidthMm"`
+	PaperHeightMM float64         `json:"paperHeightMm"`
+	CreatedByID   string          `gorm:"type:uuid" json:"createdById"`
+	CreatedBy     User            `gorm:"foreignKey:CreatedByID" json:"createdBy"`
+	CreatedAt     time.Time       `json:"createdAt"`
+}
+
 type UpdateTemplateRequest struct {
-	Title       string          `json:"title"`
-	Description string          `json:"description"`
-	Skills      []TemplateSkill `json:"skills"`
+	// Title, Description and Skills are optional: omitted values are kept
+	// (publishing from the editor only touches the document content).
+	Title       string  `json:"title"`
+	Description *string `json:"description"`
+	// Skills is optional: nil keeps the current skills (publishing from the
+	// editor only touches the document content).
+	Skills *[]TemplateSkill `json:"skills"`
+	// Note is an optional description of what changed in this version.
+	Note string `json:"note"`
 	// ReportID is optional. When supplied, the model's document content and
 	// page format are refreshed from that final text.
 	ReportID string `json:"reportId"`
 }
-

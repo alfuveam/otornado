@@ -126,6 +126,7 @@ const prompt = ref('')
 const isGenerating = ref(false)
 const savedRange = ref(null)
 const currentProvider = ref('')
+const { apiKey: aiApiKey, model: aiModel, providerLabel: aiProviderLabel, requestAuth: aiRequestAuth } = useAiSettings()
 const selectedSkillIds = ref([])
 
 const config = useRuntimeConfig()
@@ -222,11 +223,7 @@ const openModal = () => {
     selectedSkillIds.value = []
   }
   
-  const p = localStorage.getItem('tornado-provider') || 'gemini'
-  if (p === 'gemini') currentProvider.value = 'Gemini'
-  else if (p === 'openai') currentProvider.value = 'OpenAI'
-  else if (p === 'anthropic') currentProvider.value = 'Claude'
-  else currentProvider.value = p
+  currentProvider.value = aiModel.value ? `${aiProviderLabel.value} · ${aiModel.value}` : aiProviderLabel.value
 }
 
 const closeModal = () => {
@@ -243,10 +240,7 @@ const improveContent = async () => {
   improvedText.value = ''
   
   try {
-    const provider = localStorage.getItem('tornado-provider') || 'gemini'
-    const apiKey = localStorage.getItem('tornado-apikey') || ''
-    
-    if (!apiKey) {
+    if (!aiApiKey.value) {
       improvedText.value = 'Chave de API (API Key) não configurada. Verifique as configurações.'
       isGenerating.value = false
       return
@@ -268,8 +262,7 @@ const improveContent = async () => {
         text: selectedText.value,
         prompt: prompt.value,
         systemPrompt: activeSkillsPrompt,
-        provider: provider,
-        apiKey: apiKey
+        ...aiRequestAuth()
       }
     })
     

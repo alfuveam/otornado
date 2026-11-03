@@ -53,6 +53,7 @@ func main() {
 	app.Get("/v1/reports/public", handlers.GetPublicReportsHandler)
 	app.Get("/v1/reports/:id", handlers.GetReportByIDHandler)
 	app.Get("/v1/templates", handlers.GetTemplatesHandler)
+	app.Get("/v1/templates/:id", handlers.GetTemplateHandler)
 	app.Post("/v1/improve", handlers.ImproveContentHandler)
 
 	// Public El Niño & ENOS Routes
@@ -77,6 +78,10 @@ func main() {
 	apiProtected.Post("/templates/:id/use", handlers.UseTemplateHandler)
 	apiProtected.Put("/templates/:id", handlers.UpdateTemplateHandler)
 	apiProtected.Delete("/templates/:id", handlers.DeleteTemplateHandler)
+	apiProtected.Post("/templates/:id/edit", handlers.EditTemplateHandler)
+	apiProtected.Get("/templates/:id/versions", handlers.ListTemplateVersionsHandler)
+	apiProtected.Get("/templates/:id/versions/:version", handlers.GetTemplateVersionHandler)
+	apiProtected.Post("/templates/:id/versions/:version/restore", handlers.RestoreTemplateVersionHandler)
 
 	apiProtected.Post("/generate", handlers.GenerateReportHandler)
 	apiProtected.Post("/reports", handlers.SaveReportHandler)

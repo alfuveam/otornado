@@ -16,7 +16,7 @@ func NewOpenAIProvider() *OpenAIProvider {
 	return &OpenAIProvider{}
 }
 
-func (p *OpenAIProvider) GenerateReport(ctx context.Context, apiKey string, text string, imageBase64 string) (*models.GenerateResponse, error) {
+func (p *OpenAIProvider) GenerateReport(ctx context.Context, apiKey string, model string, text string, imageBase64 string) (*models.GenerateResponse, error) {
 	url := "https://api.openai.com/v1/chat/completions"
 
 	systemPrompt := `You are an expert meteorologist. Analyze the provided text and image (if any) about a tornado or severe weather event.
@@ -42,7 +42,7 @@ Return a JSON object with the following keys:
 	}
 
 	reqBody := map[string]interface{}{
-		"model": "gpt-4o", // or gpt-4-turbo
+		"model": ResolveModel("openai", model),
 		"messages": []map[string]interface{}{
 			{
 				"role":    "system",

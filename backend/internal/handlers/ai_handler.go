@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
+	"otornado-backend/internal/services/ai"
 
 	"github.com/gofiber/fiber/v2"
 )
@@ -13,6 +15,7 @@ import (
 type ImproveRequest struct {
 	Provider     string `json:"provider"`
 	APIKey       string `json:"apiKey"`
+	Model        string `json:"model"`
 	Text         string `json:"text"`
 	Prompt       string `json:"prompt"`
 	SystemPrompt string `json:"systemPrompt"`
@@ -46,11 +49,11 @@ func ImproveContentHandler(c *fiber.Ctx) error {
 
 	switch req.Provider {
 	case "gemini", "":
-		result, err = improveWithGemini(req.APIKey, systemPrompt, userContent)
+		result, err = improveWithGemini(req.APIKey, ai.ResolveModel("gemini", req.Model), systemPrompt, userContent)
 	case "openai":
-		result, err = improveWithOpenAI(req.APIKey, systemPrompt, userContent)
+		result, err = improveWithOpenAI(req.APIKey, ai.ResolveModel("openai", req.Model), systemPrompt, userContent)
 	case "anthropic":
-		result, err = improveWithAnthropic(req.APIKey, systemPrompt, userContent)
+		result, err = improveWithAnthropic(req.APIKey, ai.ResolveModel("anthropic", req.Model), systemPrompt, userContent)
 	default:
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Unsupported provider"})
 	}
@@ -62,8 +65,8 @@ func ImproveContentHandler(c *fiber.Ctx) error {
 	return c.JSON(ImproveResponse{Result: result})
 }
 
-func improveWithGemini(apiKey, systemPrompt, userContent string) (string, error) {
-	url := fmt.Sprintf("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key=%s", apiKey)
+func improveWithGemini(apiKey, model, systemPrompt, userContent string) (string, error) {
+	endpoint := fmt.Sprintf("https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s", url.PathEscape(model), apiKey)
 
 	reqBody := map[string]interface{}{
 		"contents": []map[string]interface{}{
@@ -76,7 +79,7 @@ func improveWithGemini(apiKey, systemPrompt, userContent string) (string, error)
 	}
 
 	jsonData, _ := json.Marshal(reqBody)
-	resp, err := http.Post(url, "application/json", bytes.NewBuffer(jsonData))
+	resp, err := http.Post(endpoint, "application/json", bytes.NewBuffer(jsonData))
 	if err != nil {
 		return "", err
 	}
@@ -107,11 +110,11 @@ func improveWithGemini(apiKey, systemPrompt, userContent string) (string, error)
 	return "", fmt.Errorf("empty response from gemini")
 }
 
-func improveWithOpenAI(apiKey, systemPrompt, userContent string) (string, error) {
+func improveWithOpenAI(apiKey, model, systemPrompt, userContent string) (string, error) {
 	url := "https://api.openai.com/v1/chat/completions"
 
 	reqBody := map[string]interface{}{
-		"model": "gpt-4o",
+		"model": model,
 		"messages": []map[string]interface{}{
 			{"role": "system", "content": systemPrompt},
 			{"role": "user", "content": userContent},
@@ -152,12 +155,12 @@ func improveWithOpenAI(apiKey, systemPrompt, userContent string) (string, error)
 	return "", fmt.Errorf("empty response from openai")
 }
 
-func improveWithAnthropic(apiKey, systemPrompt, userContent string) (string, error) {
+func improveWithAnthropic(apiKey, model, systemPrompt, userContent string) (string, error) {
 	url := "https://api.anthropic.com/v1/messages"
 
 	reqBody := map[string]interface{}{
-		"model":      "claude-3-opus-20240229",
-		"max_tokens": 1024,
+		"model":      model,
+		"max_tokens": ai.AnthropicMaxTokens,
 		"system":     systemPrompt,
 		"messages": []map[string]interface{}{
 			{"role": "user", "content": userContent},
@@ -181,18 +184,5 @@ func improveWithAnthropic(apiKey, systemPrompt, userContent string) (string, err
 		return "", fmt.Errorf("anthropic api error: %s", string(body))
 	}
 
-	var res struct {
-		Content []struct {
-			Text string `json:"text"`
-		} `json:"content"`
-	}
-
-	if err := json.NewDecoder(resp.Body).Decode(&res); err != nil {
-		return "", err
-	}
-
-	if len(res.Content) > 0 {
-		return res.Content[0].Text, nil
-	}
-	return "", fmt.Errorf("empty response from anthropic")
+	return ai.ReadAnthropicText(resp.Body)
 }

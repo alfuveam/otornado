@@ -1,13 +1,34 @@
 <template>
-  <div class="flex flex-col h-full bg-white">
+  <div class="rich-editor flex flex-col h-full min-h-0 bg-white">
+    <input ref="imagePicker" class="hidden" type="file" accept="image/*" multiple @change="pickImages" />
     <!-- Toolbar (Light/NOAA Theme) -->
-    <div v-if="editor" class="flex flex-wrap items-center gap-1 bg-gray-50 p-2 border-b border-gray-200 text-gray-700 shadow-sm">
+    <div v-if="editor" class="editor-toolbar shrink-0 flex flex-wrap items-center gap-1 bg-gray-50 p-2 border-b border-gray-200 text-gray-700 shadow-sm">
+      <div role="group" aria-label="Formatação da fonte" class="font-toolbar-group">
+        <label class="font-size-control">
+          <span class="text-xs font-medium text-gray-500">Tamanho</span>
+          <select aria-label="Tamanho da fonte" :value="selectedFontSize" class="font-size-select" @change="changeFontSize($event.target.value)">
+            <option value="">Padrão</option>
+            <option v-if="selectedFontSize && !fontSizes.includes(selectedFontSize)" :value="selectedFontSize">{{ selectedFontSize }}</option>
+            <option v-for="size in fontSizes" :key="size" :value="size">{{ size }}</option>
+          </select>
+        </label>
+        <div class="h-5 w-px bg-gray-200" aria-hidden="true"></div>
+        <label class="font-color-control" title="Cor da fonte">
+          <span class="text-xs font-medium text-gray-500">Cor</span>
+          <span class="font-color-swatch" :style="{ backgroundColor: selectedFontColor }" aria-hidden="true"></span>
+          <input type="color" aria-label="Cor da fonte" :value="selectedFontColor" @input="editor.chain().focus().setColor($event.target.value).run()" />
+        </label>
+        <button type="button" title="Restaurar a cor padrão da fonte" aria-label="Restaurar a cor padrão da fonte" class="font-color-reset" @click="editor.chain().focus().unsetColor().run()">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 10a9 9 0 111.8 7.4M3 4v6h6" /></svg>
+        </button>
+      </div>
       <button @click="editor.chain().focus().toggleBold().run()" :class="{ 'bg-[#003366] text-white font-bold': editor.isActive('bold') }" class="px-2 py-1.5 rounded-sm hover:bg-gray-200 transition-colors border border-transparent text-sm">B</button>
       <button @click="editor.chain().focus().toggleItalic().run()" :class="{ 'bg-[#003366] text-white font-bold': editor.isActive('italic') }" class="px-2 py-1.5 rounded-sm hover:bg-gray-200 transition-colors italic border border-transparent text-sm">I</button>
+      <div class="extra-editor-tools" :class="{ 'tools-open': moreToolsOpen }">
       <button @click="editor.chain().focus().toggleStrike().run()" :class="{ 'bg-[#003366] text-white font-bold': editor.isActive('strike') }" class="px-2 py-1.5 rounded-sm hover:bg-gray-200 transition-colors line-through border border-transparent text-sm">S</button>
       <div class="h-5 w-px bg-gray-300 mx-1"></div>
-      <button @click="editor.chain().focus().toggleHeading({ level: 1 }).run()" :class="{ 'bg-[#003366] text-white': editor.isActive('heading', { level: 1 }) }" class="px-2 py-1.5 rounded-sm hover:bg-gray-200 transition-colors font-bold border border-transparent text-sm">H1</button>
-      <button @click="editor.chain().focus().toggleHeading({ level: 2 }).run()" :class="{ 'bg-[#003366] text-white': editor.isActive('heading', { level: 2 }) }" class="px-2 py-1.5 rounded-sm hover:bg-gray-200 transition-colors font-bold border border-transparent text-sm">H2</button>
+      <button type="button" title="Seção do texto (H1)" aria-label="Seção do texto (H1)" @click="editor.chain().focus().toggleHeading({ level: 1 }).run()" :class="{ 'bg-[#003366] text-white': editor.isActive('heading', { level: 1 }) }" class="px-2 py-1.5 rounded-sm hover:bg-gray-200 transition-colors font-bold border border-transparent text-sm">H1</button>
+      <button type="button" title="Subseção do texto (H2)" aria-label="Subseção do texto (H2)" @click="editor.chain().focus().toggleHeading({ level: 2 }).run()" :class="{ 'bg-[#003366] text-white': editor.isActive('heading', { level: 2 }) }" class="px-2 py-1.5 rounded-sm hover:bg-gray-200 transition-colors font-bold border border-transparent text-sm">H2</button>
       <div class="h-5 w-px bg-gray-300 mx-1"></div>
       <button @click="editor.chain().focus().toggleBulletList().run()" :class="{ 'bg-[#003366] text-white': editor.isActive('bulletList') }" class="px-2 py-1.5 rounded-sm hover:bg-gray-200 transition-colors border border-transparent text-sm flex items-center gap-1">
         • Lista
@@ -16,11 +37,13 @@
         1. Lista
       </button>
       <div class="h-5 w-px bg-gray-300 mx-1"></div>
+      </div>
       <button @click="addImage" class="px-2 py-1.5 rounded-sm hover:bg-gray-200 transition-colors border border-transparent flex items-center gap-1 text-sm font-medium">
         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
         Imagem
       </button>
-      <span class="ml-2 text-xs text-gray-500">Cole ou solte uma imagem. Arraste suas bordas para redimensionar.</span>
+      <button type="button" class="md:hidden px-2 text-sm" :aria-expanded="moreToolsOpen" @click="moreToolsOpen = !moreToolsOpen">{{ moreToolsOpen ? 'Menos' : 'Mais' }}</button>
+      <span class="hidden md:inline ml-2 text-xs text-gray-500">Cole ou solte uma imagem. Arraste suas bordas para redimensionar.</span>
     </div>
     <div v-if="editor?.isActive('image')" class="flex flex-wrap items-center gap-2 border-b border-gray-200 bg-blue-50 px-3 py-2 text-sm text-gray-700">
       <label class="flex items-center gap-2">
@@ -43,7 +66,7 @@
     <p v-if="imageError" role="alert" class="px-4 py-2 text-sm text-red-700 bg-red-50">{{ imageError }}</p>
 
     <!-- Editor Content Container (Simulate Paper Sheet) -->
-    <div class="flex-1 overflow-auto bg-gray-200 p-4 sm:p-8 flex justify-center items-start">
+    <div class="editor-scroll min-h-0 flex-1 overflow-auto bg-gray-200 p-4 sm:p-8 flex justify-center items-start">
       <div 
         class="paper-sheet shrink-0 shadow-md border border-gray-200 box-border bg-white rounded-sm transition-all duration-300 flex flex-col"
         :style="{ 
@@ -83,6 +106,7 @@
 import { useEditor, EditorContent } from '@tiptap/vue-3'
 import StarterKit from '@tiptap/starter-kit'
 import Image from '@tiptap/extension-image'
+import { TextStyle, Color, FontSize } from '@tiptap/extension-text-style'
 import { DOMSerializer } from '@tiptap/pm/model'
 import { watch, onBeforeUnmount, computed, ref, nextTick } from 'vue'
 
@@ -199,7 +223,7 @@ const insertImageFiles = async (files, range) => {
 
 const checkPageOverflow = () => {
   if (isSplitting.value || !editor.value) return
-  const editorEl = document.querySelector('.ProseMirror')
+  let editorEl = editor.value.view.dom
   if (!editorEl) return
 
   // Medir dinamicamente 100mm em pixels para considerar a resolução do monitor
@@ -221,8 +245,22 @@ const checkPageOverflow = () => {
   const marginOffsetMm = 55 // 40mm padding + 15mm header/spacing
   const availableContentHeightPx = Math.max(100, (totalHeightMm - marginOffsetMm) * mmToPx)
 
+  // Measure at the paper width even when mobile editing reflows the text.
+  let measurementClone = null
+  if (window.matchMedia('(max-width: 767px)').matches) {
+    measurementClone = editorEl.cloneNode(true)
+    measurementClone.removeAttribute('contenteditable')
+    measurementClone.setAttribute('aria-hidden', 'true')
+    Object.assign(measurementClone.style, {
+      position: 'absolute', left: '-100000px', top: '0', visibility: 'hidden',
+      width: `${Math.max(1, parseFloat(paperDimensions.value.width) - 40) * mmToPx}px`,
+      minHeight: '0', height: 'auto', pointerEvents: 'none',
+    })
+    document.body.appendChild(measurementClone)
+    editorEl = measurementClone
+  }
   const children = Array.from(editorEl.children)
-  if (children.length <= 1) return
+  if (children.length <= 1) { measurementClone?.remove(); return }
 
   const editorRect = editorEl.getBoundingClientRect()
   const editorTop = editorRect.top
@@ -240,6 +278,8 @@ const checkPageOverflow = () => {
       break
     }
   }
+
+  measurementClone?.remove()
 
   // Se houver estouro a partir de algum elemento após o primeiro
   if (splitIndex > 0) {
@@ -272,6 +312,9 @@ const checkPageOverflow = () => {
 const editor = useEditor({
   extensions: [
     StarterKit,
+    TextStyle,
+    Color,
+    FontSize,
     ResizableImage.configure({
       inline: true,
       allowBase64: true,
@@ -321,6 +364,20 @@ const editor = useEditor({
   },
 })
 
+const fontSizes = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 72].map(size => `${size}pt`)
+const selectedFontSize = computed(() => editor.value?.getAttributes('textStyle').fontSize || '')
+const selectedFontColor = computed(() => {
+  const color = editor.value?.getAttributes('textStyle').color || '#1f2937'
+  // Native color inputs require hex, while pasted HTML may contain rgb().
+  const rgb = color.match(/^rgb\(\s*(\d+)[, ]+\s*(\d+)[, ]+\s*(\d+)\s*\)$/)
+  return rgb ? `#${rgb.slice(1).map(value => Number(value).toString(16).padStart(2, '0')).join('')}` : color
+})
+const changeFontSize = (size) => {
+  const chain = editor.value.chain().focus()
+  if (size) chain.setFontSize(size).run()
+  else chain.unsetFontSize().run()
+}
+
 const imageMaxWidth = computed(() => Math.max(24, editor.value?.view.dom.clientWidth || 640))
 
 const selectedImageWidth = computed(() => {
@@ -362,15 +419,70 @@ onBeforeUnmount(() => {
   }
 })
 
+const moreToolsOpen = ref(false)
+const imagePicker = ref(null)
+const pickImages = async (event) => {
+  const files = getImageFiles(event.target)
+  if (files.length && editor.value) {
+    const { from, to } = editor.value.state.selection
+    await insertImageFiles(files, { from, to })
+  }
+  event.target.value = ''
+}
 const addImage = () => {
+  if (window.matchMedia('(max-width: 767px)').matches) {
+    imagePicker.value?.click()
+    return
+  }
   const url = window.prompt('URL ou Base64 da Imagem:')
   if (url) {
     editor.value.chain().focus().setImage({ src: url }).run()
   }
 }
+// Use document positions rather than heading text: duplicate titles remain distinct.
+const focusHeading = (headingIndex) => {
+  const targetEditor = editor.value
+  if (!targetEditor || targetEditor.isDestroyed) return
+  let index = 0
+  let position = null
+  targetEditor.state.doc.descendants((node, pos) => {
+    if (node.type.name !== 'heading' || ![1, 2].includes(node.attrs.level)) return
+    if (index++ === headingIndex) position = pos
+  })
+  if (position === null) return
+  targetEditor.chain().focus().setTextSelection(position + 1).scrollIntoView().run()
+  targetEditor.view.nodeDOM(position)?.scrollIntoView({ block: 'nearest' })
+}
+
+defineExpose({ focusHeading })
+
 </script>
 
 <style>
+.font-toolbar-group { display: flex; align-items: center; gap: 8px; padding: 0 4px 0 10px; margin-right: 6px; border: 1px solid #d1d5db; border-radius: 6px; background: white; min-height: 36px; }
+.font-size-control { display: flex; align-items: center; gap: 6px; }
+.font-size-select { width: 84px; min-height: 34px; border: 0; background: transparent; font-size: 13px; color: #1f2937; cursor: pointer; }
+.font-color-control { position: relative; display: flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 4px; cursor: pointer; }
+.font-color-swatch { width: 18px; height: 18px; border: 1px solid #d1d5db; border-radius: 4px; }
+.font-color-control input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.font-color-control:focus-within { outline: 2px solid #003366; outline-offset: 2px; border-radius: 3px; }
+.font-color-reset { display: flex; align-items: center; justify-content: center; width: 30px; min-height: 30px; border-radius: 4px; color: #6b7280; }
+.font-color-reset:hover { background: #f3f4f6; color: #003366; }
+.extra-editor-tools { display: contents; }
+@media (max-width: 767px) {
+  .rich-editor .extra-editor-tools { display: none; }
+  .rich-editor .extra-editor-tools.tools-open { display: flex; flex-wrap: wrap; gap: 4px; width: 100%; order: 2; }
+  .rich-editor .editor-toolbar { flex-wrap: wrap; overflow-x: auto; padding: 4px; }
+  .rich-editor .editor-toolbar > * { flex-shrink: 0; }
+  .rich-editor .font-toolbar-group { order: 1; width: 100%; margin: 2px 0 0; justify-content: space-between; }
+  .rich-editor .font-size-select { min-height: 44px; font-size: 16px; }
+  .rich-editor .font-color-control { min-height: 44px; }
+  .rich-editor .editor-toolbar button { min-width: 44px; min-height: 44px; }
+  .rich-editor .editor-scroll { padding: 8px; }
+  .rich-editor .paper-sheet { width: 100% !important; min-width: 0 !important; max-width: 100% !important; height: auto !important; min-height: 100% !important; max-height: none !important; padding: 16px !important; transition: none; }
+  .rich-editor .ProseMirror { font-size: 16px; overflow-wrap: anywhere; }
+}
+
 /* TipTap ProseMirror default styles overrides */
 .ProseMirror {
   min-height: 100%;
@@ -430,7 +542,6 @@ const addImage = () => {
 }
 .ProseMirror strong {
   font-weight: 700 !important;
-  color: #111827 !important;
 }
 .ProseMirror em {
   font-style: italic !important;

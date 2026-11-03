@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"otornado-backend/internal/models"
+	"strings"
 )
 
 type AnthropicProvider struct{}
@@ -16,7 +17,7 @@ func NewAnthropicProvider() *AnthropicProvider {
 	return &AnthropicProvider{}
 }
 
-func (p *AnthropicProvider) GenerateReport(ctx context.Context, apiKey string, text string, imageBase64 string) (*models.GenerateResponse, error) {
+func (p *AnthropicProvider) GenerateReport(ctx context.Context, apiKey string, model string, text string, imageBase64 string) (*models.GenerateResponse, error) {
 	url := "https://api.anthropic.com/v1/messages"
 
 	systemPrompt := `You are an expert meteorologist. Analyze the provided text and image (if any) about a tornado or severe weather event.
@@ -46,8 +47,8 @@ Return ONLY a valid JSON object with the following keys and no markdown wrapping
 	})
 
 	reqBody := map[string]interface{}{
-		"model":      "claude-3-opus-20240229", // or sonnet
-		"max_tokens": 1024,
+		"model":      ResolveModel("anthropic", model),
+		"max_tokens": AnthropicMaxTokens,
 		"system":     systemPrompt,
 		"messages": []map[string]interface{}{
 			{
@@ -82,22 +83,16 @@ Return ONLY a valid JSON object with the following keys and no markdown wrapping
 		return nil, fmt.Errorf("anthropic api error: %s", string(bodyBytes))
 	}
 
-	var result struct {
-		Content []struct {
-			Type string `json:"type"`
-			Text string `json:"text"`
-		} `json:"content"`
-	}
-
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+	jsonText, err := ReadAnthropicText(resp.Body)
+	if err != nil {
 		return nil, err
 	}
-
-	if len(result.Content) == 0 {
-		return nil, fmt.Errorf("empty response from anthropic")
-	}
-
-	jsonText := result.Content[0].Text
+	// Mesmo pedindo JSON puro, o modelo às vezes embrulha em ```json ... ```.
+	jsonText = strings.TrimSpace(jsonText)
+	jsonText = strings.TrimPrefix(jsonText, "```json")
+	jsonText = strings.TrimPrefix(jsonText, "```")
+	jsonText = strings.TrimSuffix(jsonText, "```")
+	jsonText = strings.TrimSpace(jsonText)
 
 	var genResp models.GenerateResponse
 	if err := json.Unmarshal([]byte(jsonText), &genResp); err != nil {

@@ -20,7 +20,7 @@
 
     <!-- Navegação por Abas -->
     <div class="border-b border-gray-200">
-      <nav class="-mb-px flex space-x-8">
+      <nav class="-mb-px flex flex-wrap gap-x-4 sm:gap-x-8">
         <button
           @click="activeTab = 'users'"
           :class="[
@@ -61,14 +61,14 @@
           />
           <svg class="w-4 h-4 text-gray-400 absolute left-3 top-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
         </div>
-        <div class="flex gap-2">
-          <select v-model="userRoleFilter" class="text-sm border border-gray-300 rounded px-3 py-2 bg-white text-gray-900">
+        <div class="flex flex-col sm:flex-row gap-2 min-w-0">
+          <select v-model="userRoleFilter" class="w-full sm:w-auto min-w-0 text-sm border border-gray-300 rounded px-3 py-2 bg-white text-gray-900">
             <option value="all" class="text-gray-900 bg-white">Todas as Roles</option>
             <option :value="3" class="text-gray-900 bg-white">Administrador</option>
             <option :value="2" class="text-gray-900 bg-white">Community Manager</option>
             <option :value="1" class="text-gray-900 bg-white">Usuário Padrão</option>
           </select>
-          <select v-model="userStatusFilter" class="text-sm border border-gray-300 rounded px-3 py-2 bg-white text-gray-900">
+          <select v-model="userStatusFilter" class="w-full sm:w-auto min-w-0 text-sm border border-gray-300 rounded px-3 py-2 bg-white text-gray-900">
             <option value="all" class="text-gray-900 bg-white">Todos os Status</option>
             <option value="active" class="text-gray-900 bg-white">Ativos</option>
             <option value="blocked" class="text-gray-900 bg-white">Bloqueados</option>
@@ -157,8 +157,8 @@
           />
           <svg class="w-4 h-4 text-gray-400 absolute left-3 top-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
         </div>
-        <div class="flex gap-2">
-          <select v-model="reportStatusFilter" class="text-sm border border-gray-300 rounded px-3 py-2 bg-white text-gray-900">
+        <div class="flex flex-col sm:flex-row gap-2 min-w-0">
+          <select v-model="reportStatusFilter" class="w-full sm:w-auto min-w-0 text-sm border border-gray-300 rounded px-3 py-2 bg-white text-gray-900">
             <option value="all" class="text-gray-900 bg-white">Todos os Boletins</option>
             <option value="active" class="text-gray-900 bg-white">Normais / Ativos</option>
             <option value="blocked" class="text-gray-900 bg-white">Bloqueados pela Moderação</option>

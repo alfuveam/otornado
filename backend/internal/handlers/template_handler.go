@@ -1,8 +1,11 @@
 package handlers
 
 import (
+	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
+	"time"
 
 	"otornado-backend/internal/auth"
 	"otornado-backend/internal/database"
@@ -71,8 +74,13 @@ func CreateTemplateHandler(c *fiber.Ctx) error {
 		searchParts = append(searchParts, skill.Name, skill.PromptText)
 	}
 
-	template := models.Template{Title: req.Title, Description: strings.TrimSpace(req.Description), Skills: mergedSkills, SourceReportID: report.ID, CreatedByID: userID, Pages: pages, SearchText: strings.Join(searchParts, " "), DocumentType: report.DocumentType, PaperWidthMM: report.PaperWidthMM, PaperHeightMM: report.PaperHeightMM}
-	if err := database.DB.Create(&template).Error; err != nil {
+	template := models.Template{Title: req.Title, Description: strings.TrimSpace(req.Description), Skills: mergedSkills, SourceReportID: report.ID, CreatedByID: userID, Pages: pages, SearchText: strings.Join(searchParts, " "), DocumentType: report.DocumentType, PaperWidthMM: report.PaperWidthMM, PaperHeightMM: report.PaperHeightMM, Version: 1}
+	if err := database.DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(&template).Error; err != nil {
+			return err
+		}
+		return tx.Create(newTemplateVersion(&template, "Versão inicial", userID)).Error
+	}); err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Não foi possível salvar o modelo"})
 	}
 	database.DB.Preload("CreatedBy").First(&template, "id = ?", template.ID)
@@ -110,25 +118,109 @@ func UseTemplateHandler(c *fiber.Ctx) error {
 	return c.Status(fiber.StatusCreated).JSON(report)
 }
 
-func UpdateTemplateHandler(c *fiber.Ctx) error {
+// loadOwnedTemplate fetches the template in :id and checks that the current
+// user is its author. On failure it has already written the HTTP response.
+func loadOwnedTemplate(c *fiber.Ctx, action string) (*models.Template, string, error) {
 	userID := auth.GetUserIDFromContext(c)
 	var template models.Template
 	if err := database.DB.First(&template, "id = ?", c.Params("id")).Error; err != nil {
-		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "Modelo não encontrado"})
+		return nil, userID, c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "Modelo não encontrado"})
 	}
 	if template.CreatedByID != userID {
-		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "Apenas o autor pode alterar este modelo"})
+		return nil, userID, c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "Apenas o autor pode " + action + " este modelo"})
+	}
+	return &template, userID, nil
+}
+
+func newTemplateVersion(t *models.Template, note, userID string) *models.TemplateVersion {
+	return &models.TemplateVersion{
+		TemplateID: t.ID, Version: t.Version, Title: t.Title, Description: t.Description, Note: strings.TrimSpace(note),
+		Pages: t.Pages, Skills: t.Skills, DocumentType: t.DocumentType, PaperWidthMM: t.PaperWidthMM, PaperHeightMM: t.PaperHeightMM,
+		CreatedByID: userID,
+	}
+}
+
+// ensureBaselineVersion stores the current state as a version when the
+// template has no history yet (templates created before versioning existed).
+func ensureBaselineVersion(tx *gorm.DB, t *models.Template) error {
+	var count int64
+	if err := tx.Model(&models.TemplateVersion{}).Where("template_id = ?", t.ID).Count(&count).Error; err != nil {
+		return err
+	}
+	if count > 0 {
+		return nil
+	}
+	if t.Version < 1 {
+		t.Version = 1
+	}
+	v := newTemplateVersion(t, "Versão inicial", t.CreatedByID)
+	v.CreatedAt = t.UpdatedAt
+	return tx.Create(v).Error
+}
+
+func nextTemplateVersion(tx *gorm.DB, templateID string) (int, error) {
+	var max int
+	err := tx.Model(&models.TemplateVersion{}).Where("template_id = ?", templateID).Select("COALESCE(MAX(version), 0)").Scan(&max).Error
+	return max + 1, err
+}
+
+// templateFingerprint captures everything that is versioned, so saving an
+// unchanged template does not create an empty version.
+func templateFingerprint(t *models.Template) string {
+	pages := make([]models.ReportPage, len(t.Pages))
+	for i, p := range t.Pages {
+		pages[i] = models.ReportPage{Title: p.Title, SectionTitle: p.SectionTitle, SubSectionTitle: p.SubSectionTitle, Content: p.Content, PageOrder: p.PageOrder}
+	}
+	skills := t.Skills
+	if skills == nil {
+		skills = []models.TemplateSkill{}
+	}
+	b, _ := json.Marshal([]any{t.Title, t.Description, pages, skills, t.DocumentType, t.PaperWidthMM, t.PaperHeightMM})
+	return string(b)
+}
+
+func templateSearchText(t *models.Template, extra ...string) string {
+	parts := append([]string{t.Title, t.Description}, extra...)
+	for _, page := range t.Pages {
+		parts = append(parts, page.Title, page.SectionTitle, page.SubSectionTitle, page.Content)
+	}
+	for _, skill := range t.Skills {
+		parts = append(parts, skill.Name, skill.PromptText)
+	}
+	return strings.Join(parts, " ")
+}
+
+func snapshotPages(pages []models.ReportPage) []models.ReportPage {
+	out := make([]models.ReportPage, len(pages))
+	for i, page := range pages {
+		out[i] = models.ReportPage{Title: page.Title, SectionTitle: page.SectionTitle, SubSectionTitle: page.SubSectionTitle, Content: page.Content, PageOrder: i}
+	}
+	return out
+}
+
+func UpdateTemplateHandler(c *fiber.Ctx) error {
+	template, userID, err := loadOwnedTemplate(c, "alterar")
+	if template == nil {
+		return err
 	}
 	var req models.UpdateTemplateRequest
 	if err := c.BodyParser(&req); err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Corpo da requisição inválido"})
 	}
+	before := templateFingerprint(template)
+	baseline := *template
+
 	if title := strings.TrimSpace(req.Title); title != "" {
 		template.Title = title
 	}
-	template.Description = strings.TrimSpace(req.Description)
-	template.Skills = req.Skills
+	if req.Description != nil {
+		template.Description = strings.TrimSpace(*req.Description)
+	}
+	if req.Skills != nil {
+		template.Skills = *req.Skills
+	}
 
+	var extraSearch []string
 	if req.ReportID != "" {
 		var report models.Report
 		if err := database.DB.Preload("Pages", func(db *gorm.DB) *gorm.DB { return db.Order("page_order ASC") }).First(&report, "id = ?", req.ReportID).Error; err != nil {
@@ -137,36 +229,227 @@ func UpdateTemplateHandler(c *fiber.Ctx) error {
 		if report.CreatedByID != userID {
 			return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "Você só pode usar os seus próprios textos finais"})
 		}
-		pages := make([]models.ReportPage, len(report.Pages))
-		searchParts := []string{template.Title, template.Description, report.Title, report.Description, report.PublishText}
-		for i, page := range report.Pages {
-			pages[i] = models.ReportPage{Title: page.Title, SectionTitle: page.SectionTitle, SubSectionTitle: page.SubSectionTitle, Content: page.Content, PageOrder: page.PageOrder}
-			searchParts = append(searchParts, page.Title, page.SectionTitle, page.SubSectionTitle, page.Content)
+		if len(report.Pages) == 0 {
+			return c.Status(fiber.StatusUnprocessableEntity).JSON(fiber.Map{"error": "O documento não possui páginas"})
 		}
 		template.SourceReportID = report.ID
-		template.Pages = pages
+		template.Pages = snapshotPages(report.Pages)
 		template.DocumentType = report.DocumentType
 		template.PaperWidthMM = report.PaperWidthMM
 		template.PaperHeightMM = report.PaperHeightMM
-		template.SearchText = strings.Join(searchParts, " ")
+		extraSearch = []string{report.Title, report.Description, report.PublishText}
 	}
-	if err := database.DB.Save(&template).Error; err != nil {
+	template.SearchText = templateSearchText(template, extraSearch...)
+
+	changed := templateFingerprint(template) != before
+	if err := database.DB.Transaction(func(tx *gorm.DB) error {
+		if changed {
+			if err := ensureBaselineVersion(tx, &baseline); err != nil {
+				return err
+			}
+			next, err := nextTemplateVersion(tx, template.ID)
+			if err != nil {
+				return err
+			}
+			template.Version = next
+		}
+		if err := tx.Save(template).Error; err != nil {
+			return err
+		}
+		if changed {
+			return tx.Create(newTemplateVersion(template, req.Note, userID)).Error
+		}
+		return nil
+	}); err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Não foi possível atualizar o modelo"})
 	}
-	database.DB.Preload("CreatedBy").First(&template, "id = ?", template.ID)
+	database.DB.Preload("CreatedBy").First(template, "id = ?", template.ID)
+	return c.JSON(fiber.Map{"template": template, "changed": changed})
+}
+
+// GetTemplateHandler returns a single model.
+func GetTemplateHandler(c *fiber.Ctx) error {
+	var template models.Template
+	if err := database.DB.Preload("CreatedBy").First(&template, "id = ?", c.Params("id")).Error; err != nil {
+		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "Modelo não encontrado"})
+	}
+	return c.JSON(template)
+}
+
+func findTemplateDraft(tx *gorm.DB, templateID, userID string) (*models.Report, error) {
+	var draft models.Report
+	err := tx.Where("editing_template_id = ? AND created_by_id = ?", templateID, userID).Order("updated_at DESC").First(&draft).Error
+	if err != nil {
+		return nil, err
+	}
+	return &draft, nil
+}
+
+// replaceDraftContent overwrites the working draft with the model's state.
+func replaceDraftContent(tx *gorm.DB, draft *models.Report, t *models.Template) error {
+	if err := tx.Where("report_id = ?", draft.ID).Delete(&models.ReportPage{}).Error; err != nil {
+		return err
+	}
+	for i, page := range t.Pages {
+		copy := models.ReportPage{ReportID: draft.ID, Title: page.Title, SectionTitle: page.SectionTitle, SubSectionTitle: page.SubSectionTitle, Content: page.Content, PageOrder: i}
+		if err := tx.Create(&copy).Error; err != nil {
+			return err
+		}
+	}
+	draft.Title, draft.Description, draft.CustomSkills = t.Title, t.Description, t.Skills
+	draft.DocumentType, draft.PaperWidthMM, draft.PaperHeightMM = t.DocumentType, t.PaperWidthMM, t.PaperHeightMM
+	return tx.Save(draft).Error
+}
+
+// EditTemplateHandler returns the private working draft the author edits in
+// the full editor (creating it from the published version on first use).
+// Changes only reach the community when the author publishes a new version,
+// and a published bulletin is never used as the draft.
+func EditTemplateHandler(c *fiber.Ctx) error {
+	template, userID, err := loadOwnedTemplate(c, "editar")
+	if template == nil {
+		return err
+	}
+	if draft, err := findTemplateDraft(database.DB, template.ID, userID); err == nil {
+		return c.JSON(fiber.Map{"reportId": draft.ID})
+	}
+
+	draft := models.Report{CreatedByID: userID, EditingTemplateID: &template.ID}
+	if err := database.DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(&draft).Error; err != nil {
+			return err
+		}
+		if err := replaceDraftContent(tx, &draft, template); err != nil {
+			return err
+		}
+		return tx.Model(template).Update("source_report_id", draft.ID).Error
+	}); err != nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Não foi possível abrir o modelo no editor"})
+	}
+	return c.JSON(fiber.Map{"reportId": draft.ID})
+}
+
+type templateVersionListItem struct {
+	ID          string    `json:"id"`
+	Version     int       `json:"version"`
+	Title       string    `json:"title"`
+	Description string    `json:"description"`
+	Note        string    `json:"note"`
+	PageCount   int       `json:"pageCount"`
+	SkillCount  int       `json:"skillCount"`
+	CreatedBy   string    `json:"createdBy"`
+	CreatedAt   time.Time `json:"createdAt"`
+	IsCurrent   bool      `json:"isCurrent"`
+}
+
+func ListTemplateVersionsHandler(c *fiber.Ctx) error {
+	template, _, err := loadOwnedTemplate(c, "ver o histórico de")
+	if template == nil {
+		return err
+	}
+	if err := ensureBaselineVersion(database.DB, template); err != nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Não foi possível carregar o histórico"})
+	}
+	var versions []models.TemplateVersion
+	if err := database.DB.Preload("CreatedBy").Where("template_id = ?", template.ID).Order("version DESC").Find(&versions).Error; err != nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Não foi possível carregar o histórico"})
+	}
+	items := make([]templateVersionListItem, len(versions))
+	for i, v := range versions {
+		items[i] = templateVersionListItem{ID: v.ID, Version: v.Version, Title: v.Title, Description: v.Description, Note: v.Note, PageCount: len(v.Pages), SkillCount: len(v.Skills), CreatedBy: v.CreatedBy.Name, CreatedAt: v.CreatedAt, IsCurrent: v.Version == template.Version}
+	}
+	return c.JSON(items)
+}
+
+func loadTemplateVersion(c *fiber.Ctx, templateID string) (*models.TemplateVersion, error) {
+	number, err := strconv.Atoi(c.Params("version"))
+	if err != nil {
+		return nil, c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Versão inválida"})
+	}
+	var version models.TemplateVersion
+	if err := database.DB.Where("template_id = ? AND version = ?", templateID, number).First(&version).Error; err != nil {
+		return nil, c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "Versão não encontrada"})
+	}
+	return &version, nil
+}
+
+func GetTemplateVersionHandler(c *fiber.Ctx) error {
+	template, _, err := loadOwnedTemplate(c, "ver o histórico de")
+	if template == nil {
+		return err
+	}
+	version, err := loadTemplateVersion(c, template.ID)
+	if version == nil {
+		return err
+	}
+	return c.JSON(version)
+}
+
+// RestoreTemplateVersionHandler never rewrites history: the old content is
+// published again as a new version. The private working document is updated
+// too, so the editor shows the restored content.
+func RestoreTemplateVersionHandler(c *fiber.Ctx) error {
+	template, userID, err := loadOwnedTemplate(c, "restaurar")
+	if template == nil {
+		return err
+	}
+	if err := ensureBaselineVersion(database.DB, template); err != nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Não foi possível restaurar a versão"})
+	}
+	version, err := loadTemplateVersion(c, template.ID)
+	if version == nil {
+		return err
+	}
+
+	template.Title = version.Title
+	template.Description = version.Description
+	template.Pages = version.Pages
+	template.Skills = version.Skills
+	template.DocumentType = version.DocumentType
+	template.PaperWidthMM = version.PaperWidthMM
+	template.PaperHeightMM = version.PaperHeightMM
+	template.SearchText = templateSearchText(template)
+
+	if err := database.DB.Transaction(func(tx *gorm.DB) error {
+		next, err := nextTemplateVersion(tx, template.ID)
+		if err != nil {
+			return err
+		}
+		template.Version = next
+		if err := tx.Save(template).Error; err != nil {
+			return err
+		}
+		if err := tx.Create(newTemplateVersion(template, fmt.Sprintf("Restaurado da versão %d", version.Version), userID)).Error; err != nil {
+			return err
+		}
+
+		draft, err := findTemplateDraft(tx, template.ID, userID)
+		if err != nil {
+			return nil // no working draft yet; it will be created from this version
+		}
+		return replaceDraftContent(tx, draft, template)
+	}); err != nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Não foi possível restaurar a versão"})
+	}
+	database.DB.Preload("CreatedBy").First(template, "id = ?", template.ID)
 	return c.JSON(template)
 }
 
 func DeleteTemplateHandler(c *fiber.Ctx) error {
-	userID := auth.GetUserIDFromContext(c)
-	var template models.Template
-	if err := database.DB.First(&template, "id = ?", c.Params("id")).Error; err != nil {
-		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "Modelo não encontrado"})
+	template, _, err := loadOwnedTemplate(c, "excluir")
+	if template == nil {
+		return err
 	}
-	if template.CreatedByID != userID {
-		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "Apenas o autor pode excluir este modelo"})
-	}
-	if err := database.DB.Delete(&template).Error; err != nil {
+	if err := database.DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("template_id = ?", template.ID).Delete(&models.TemplateVersion{}).Error; err != nil {
+			return err
+		}
+		// The working draft stays with the author as an ordinary document.
+		if err := tx.Model(&models.Report{}).Where("editing_template_id = ?", template.ID).Update("editing_template_id", nil).Error; err != nil {
+			return err
+		}
+		return tx.Delete(template).Error
+	}); err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Não foi possível excluir o modelo"})
 	}
 	return c.SendStatus(fiber.StatusNoContent)

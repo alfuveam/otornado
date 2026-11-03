@@ -5,6 +5,17 @@
       <p class="text-gray-600 mt-1">Acompanhe as últimas análises e alertas meteorológicos oficiais do O tornado.</p>
     </div>
 
+    <form @submit.prevent="applySearch" class="flex gap-2 mb-6" role="search">
+      <input
+        v-model="searchInput"
+        type="search"
+        placeholder="Buscar boletins por título, conteúdo ou autor..."
+        aria-label="Buscar boletins"
+        class="flex-1 min-w-0 rounded border border-gray-300 bg-white text-gray-900 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+      />
+      <button class="bg-[#003366] hover:bg-[#002244] text-white px-4 py-2 rounded font-bold text-sm">Buscar</button>
+    </form>
+
     <ClientOnly>
       <div v-if="pending" class="flex justify-center py-12">
         <div class="animate-spin h-8 w-8 border-4 border-[#003366] border-t-transparent rounded-full"></div>
@@ -15,7 +26,8 @@
       </div>
 
       <div v-else-if="!reports || reports.length === 0" class="text-center py-12 bg-white rounded shadow-sm border border-gray-200">
-        <p class="text-gray-500">Nenhum boletim oficial publicado no momento.</p>
+        <p v-if="searchQuery" class="text-gray-500">Nenhum boletim encontrado para “{{ searchQuery }}”.</p>
+        <p v-else class="text-gray-500">Nenhum boletim oficial publicado no momento.</p>
       </div>
 
       <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -72,7 +84,25 @@
 const config = useRuntimeConfig()
 const baseURL = import.meta.server ? (config.apiBaseUrl || config.public.apiBaseUrl) : config.public.apiBaseUrl
 
-const { data: reports, pending, error } = await useFetch('/reports/public', { baseURL })
+const searchInput = ref('')
+const searchQuery = ref('')
+
+const { data: reports, pending, error } = await useFetch('/reports/public', {
+  baseURL,
+  query: computed(() => (searchQuery.value ? { q: searchQuery.value } : {}))
+})
+
+const applySearch = () => {
+  searchQuery.value = searchInput.value.trim()
+}
+
+// Busca enquanto digita, com uma pequena espera para não disparar a cada tecla.
+let searchTimer
+watch(searchInput, () => {
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(applySearch, 350)
+})
+onBeforeUnmount(() => clearTimeout(searchTimer))
 
 const getReportPreview = (report) => {
   if (!report) return ''

@@ -6,6 +6,8 @@ import (
 	"otornado-backend/internal/database"
 	"otornado-backend/internal/models"
 	"otornado-backend/internal/services/ai"
+	"strings"
+	"time"
 
 	"github.com/gofiber/fiber/v2"
 	"gorm.io/gorm"
@@ -30,7 +32,7 @@ func GenerateReportHandler(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Unsupported provider"})
 	}
 
-	resp, err := provider.GenerateReport(context.Background(), req.APIKey, req.Text, req.Image)
+	resp, err := provider.GenerateReport(context.Background(), req.APIKey, req.Model, req.Text, req.Image)
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
 	}
@@ -51,6 +53,7 @@ func SaveReportHandler(c *fiber.Ctx) error {
 	if req.TemplateID != nil && *req.TemplateID == "" {
 		req.TemplateID = nil
 	}
+	req.EditingTemplateID = nil // só o servidor cria rascunhos de modelo
 	if req.DocumentType == "" {
 		req.DocumentType = "boletim"
 	}
@@ -71,9 +74,27 @@ func SaveReportHandler(c *fiber.Ctx) error {
 	return c.JSON(req)
 }
 
+// searchReports filtra boletins pelo termo em título, descrição, texto de
+// publicação, nome do autor e conteúdo das páginas (sem as tags HTML).
+func searchReports(db *gorm.DB, query string) *gorm.DB {
+	query = strings.TrimSpace(query)
+	if query == "" {
+		return db
+	}
+	escaper := strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`)
+	needle := "%" + strings.ToLower(escaper.Replace(query)) + "%"
+	return db.Where(`(
+		LOWER(reports.title) LIKE @q OR LOWER(reports.description) LIKE @q OR LOWER(reports.publish_text) LIKE @q
+		OR EXISTS (SELECT 1 FROM users author WHERE author.id = reports.created_by_id AND LOWER(author.name) LIKE @q)
+		OR EXISTS (SELECT 1 FROM report_pages rp WHERE rp.report_id = reports.id AND (
+			LOWER(rp.title) LIKE @q OR LOWER(rp.section_title) LIKE @q OR LOWER(rp.sub_section_title) LIKE @q
+			OR LOWER(regexp_replace(rp.content, '<[^>]*>', ' ', 'g')) LIKE @q))
+	)`, map[string]interface{}{"q": needle})
+}
+
 func GetPublicReportsHandler(c *fiber.Ctx) error {
 	var reports []models.Report
-	if err := database.DB.
+	if err := searchReports(database.DB, c.Query("q")).
 		Preload("CreatedBy").
 		Preload("Pages", func(db *gorm.DB) *gorm.DB {
 			return db.Order("page_order ASC")
@@ -160,24 +181,36 @@ func GetMyReportsHandler(c *fiber.Ctx) error {
 	for i, report := range reports {
 		reportIDs[i] = report.ID
 	}
-	var sourceIDs []string
+	type sourceTemplate struct {
+		ID             string    `json:"id"`
+		Title          string    `json:"title"`
+		Version        int       `json:"version"`
+		UpdatedAt      time.Time `json:"updatedAt"`
+		SourceReportID string    `json:"-"`
+	}
+	var sources []sourceTemplate
 	if len(reportIDs) > 0 {
-		if err := database.DB.Model(&models.Template{}).Where("source_report_id IN ?", reportIDs).
-			Distinct("source_report_id").Pluck("source_report_id", &sourceIDs).Error; err != nil {
+		if err := database.DB.Model(&models.Template{}).Select("id, title, version, updated_at, source_report_id").
+			Where("source_report_id IN ?", reportIDs).Order("updated_at DESC").Scan(&sources).Error; err != nil {
 			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to fetch report types"})
 		}
 	}
-	modelSources := make(map[string]bool, len(sourceIDs))
-	for _, id := range sourceIDs {
-		modelSources[id] = true
+	// When several models share one source, the most recently updated wins.
+	modelSources := make(map[string]*sourceTemplate, len(sources))
+	for i := range sources {
+		if _, ok := modelSources[sources[i].SourceReportID]; !ok {
+			modelSources[sources[i].SourceReportID] = &sources[i]
+		}
 	}
 	type reportListItem struct {
 		models.Report
-		IsTemplate bool `json:"isTemplate"`
+		IsTemplate     bool            `json:"isTemplate"`
+		SourceTemplate *sourceTemplate `json:"sourceTemplate"`
 	}
 	items := make([]reportListItem, len(reports))
 	for i, report := range reports {
-		items[i] = reportListItem{Report: report, IsTemplate: modelSources[report.ID]}
+		src := modelSources[report.ID]
+		items[i] = reportListItem{Report: report, IsTemplate: src != nil, SourceTemplate: src}
 	}
 	return c.JSON(items)
 }
