@@ -54,7 +54,7 @@
 
     <!-- Footer -->
     <footer class="bg-[#002244] text-blue-200 py-6 text-center text-xs mt-auto no-print">
-      <p>&copy; 2026 O tornado. <br/><b class="text-yellow-500">O ambiente encontra-se em desenvolvimento.</b></p>
+      <p>&copy; 2026 O tornado. <br/></p>
     </footer>
 
 

@@ -14,31 +14,15 @@
 name: otornado_prod
 
 services:
-  db:
-    container_name: otornado_db_prod
-    image: postgres:15-alpine
-    restart: always
-    environment:
-      POSTGRES_USER: ${DATABASE_USER:?}
-      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:?}
-      POSTGRES_DB: ${DATABASE_NAME:?}
-    volumes:
-      - otornado_db_prod_data:/var/lib/postgresql/data
-    # Aberto para fora: make db-up do PC usa DATABASE_HOST/DATABASE_PORT do .env.prod.
-    ports:
-      - "${DATABASE_PORT:?}:5432"
-    # Só na rede privada: na rede "otornado" o banco de dev também responde por "db".
-    networks:
-      - internal
-
+  # Banco: pg-otornado (TFS-RUST-Many/tools/databases), em DATABASE_HOST:DATABASE_PORT do .env.prod.
   backend:
     container_name: otornado_backend_prod
     image: ghcr.io/alfuveam/otornado/otornado_backend:${OTORNADO_TAG:-latest}
     pull_policy: always
     restart: always
     environment:
-      DATABASE_HOST: otornado_db_prod
-      DATABASE_PORT: "5432"
+      DATABASE_HOST: ${DATABASE_HOST:?}
+      DATABASE_PORT: ${DATABASE_PORT:?}
       DATABASE_USER: ${DATABASE_USER:?}
       DATABASE_PASSWORD: ${DATABASE_PASSWORD:?}
       DATABASE_NAME: ${DATABASE_NAME:?}
@@ -50,11 +34,8 @@ services:
       CORS_ALLOWED_ORIGINS: https://${DOMAIN:?}, https://www.${DOMAIN:?}
     ports:
       - "127.0.0.1:8211:8201"
-    depends_on:
-      - db
     networks:
       - otornado
-      - internal
 
   frontend:
     container_name: otornado_frontend_prod
@@ -78,7 +59,3 @@ services:
 networks:
   otornado:
     external: true
-  internal:
-
-volumes:
-  otornado_db_prod_data:

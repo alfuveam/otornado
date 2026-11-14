@@ -4,31 +4,14 @@
 # Variáveis em .env.prod (modelo em .env.example): docker compose -f compose.prod.yml --env-file .env.prod up -d
 
 services:
-  db:
-    container_name: otornado_db_prod
-    image: postgres:15-alpine
-    restart: always
-    environment:
-      POSTGRES_USER: ${DATABASE_USER:?}
-      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:?}
-      POSTGRES_DB: ${DATABASE_NAME:?}
-    volumes:
-      - otornado_db_prod_data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-    networks:
-      - otornado
-
   backend:
     container_name: otornado_backend_prod
     image: ghcr.io/alfuveam/otornado/otornado_backend:latest
     restart: always
     environment:
-      DATABASE_HOST: db
-      DATABASE_PORT: "5432"
+      # Banco: pg-otornado (TFS-RUST-Many/tools/databases), host/porta do .env.prod
+      DATABASE_HOST: ${DATABASE_HOST:?}
+      DATABASE_PORT: ${DATABASE_PORT:?}
       DATABASE_USER: ${DATABASE_USER:?}
       DATABASE_PASSWORD: ${DATABASE_PASSWORD:?}
       DATABASE_NAME: ${DATABASE_NAME:?}
@@ -41,9 +24,6 @@ services:
       CORS_ALLOWED_ORIGINS: https://${DOMAIN:?}, https://www.${DOMAIN:?}
     ports:
       - "127.0.0.1:8201:8201"
-    depends_on:
-      db:
-        condition: service_healthy
     networks:
       - otornado
 
@@ -68,6 +48,3 @@ services:
 networks:
   otornado:
     external: true
-
-volumes:
-  otornado_db_prod_data:
