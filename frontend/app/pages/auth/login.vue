@@ -1,10 +1,10 @@
 <template>
   <div class="min-h-screen flex items-center justify-center bg-gray-50">
     <div class="bg-white text-gray-900 p-8 rounded-lg shadow-md max-w-md w-full text-center">
-      <h2 class="text-2xl font-bold text-[#003366] mb-6 uppercase tracking-wide">Acesso ao Sistema</h2>
+      <h2 class="text-2xl font-bold text-[#003366] mb-6 uppercase tracking-wide">{{ $t('auth.login.title') }}</h2>
       
       <p class="text-gray-600 mb-8 text-sm">
-        Para acessar o painel de geração de boletins e visualização de alertas, autentique-se usando sua conta oficial.
+        {{ $t('auth.login.intro') }}
       </p>
 
       <div v-if="loading" class="flex justify-center mb-6">
@@ -18,20 +18,20 @@
         :disabled="loading"
         class="w-full border border-gray-300 rounded px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
       >
-        Entrar com Google
+        {{ $t('auth.login.google') }}
       </button>
       <!-- Google Sign In Button Container -->
       <div v-else id="google-btn-container" class="flex justify-center min-h-[40px]"></div>
       
       <div class="flex items-center my-6 text-xs text-gray-400 uppercase">
         <span class="flex-1 border-t border-gray-200"></span>
-        <span class="px-3">ou</span>
+        <span class="px-3">{{ $t('auth.or') }}</span>
         <span class="flex-1 border-t border-gray-200"></span>
       </div>
 
       <form @submit.prevent="loginWithPassword" class="space-y-4 text-left">
         <div>
-          <label for="email" class="block text-sm font-medium text-gray-700 mb-1">E-mail</label>
+          <label for="email" class="block text-sm font-medium text-gray-700 mb-1">{{ $t('auth.email') }}</label>
           <input
             id="email"
             v-model="email"
@@ -42,7 +42,7 @@
           >
         </div>
         <div>
-          <label for="password" class="block text-sm font-medium text-gray-700 mb-1">Senha</label>
+          <label for="password" class="block text-sm font-medium text-gray-700 mb-1">{{ $t('auth.password') }}</label>
           <input
             id="password"
             v-model="password"
@@ -62,18 +62,18 @@
           :disabled="loading || !captchaToken"
           class="w-full bg-[#003366] text-white rounded px-4 py-2 text-sm font-medium hover:bg-[#002244] disabled:opacity-50"
         >
-          Entrar com e-mail
+          {{ $t('auth.login.submit') }}
         </button>
       </form>
 
       <p class="mt-6 text-sm text-gray-600">
-        Não tem conta?
-        <NuxtLink to="/auth/cadastro" class="text-[#003366] font-medium hover:underline">Cadastre-se</NuxtLink>
+        {{ $t('auth.login.noAccount') }}
+        <NuxtLink to="/auth/cadastro" class="text-[#003366] font-medium hover:underline">{{ $t('auth.login.signUp') }}</NuxtLink>
       </p>
 
       <div class="mt-4 border-t border-gray-100 pt-4">
         <NuxtLink to="/" class="text-sm text-[#003366] hover:underline">
-          &larr; Voltar para a página inicial
+          &larr; {{ $t('auth.backHome') }}
         </NuxtLink>
       </div>
     </div>
@@ -84,6 +84,7 @@
 import { onMounted, ref } from 'vue'
 
 const router = useRouter()
+const { t, locale } = useI18n()
 const { token, fetchUser } = useAuth()
 const config = useRuntimeConfig()
 const apiBase = config.public.apiBaseUrl
@@ -107,9 +108,11 @@ onMounted(() => {
       client_id: config.public.googleClientId,
       callback: handleCredentialResponse
     })
+    // O botão do Google segue o idioma do site.
+    const googleLocale = { 'pt-BR': 'pt-BR', en: 'en', es: 'es' }[locale.value] || 'pt-BR'
     window.google.accounts.id.renderButton(
       document.getElementById('google-btn-container'),
-      { theme: 'outline', size: 'large', type: 'standard', text: 'signin_with' }
+      { theme: 'outline', size: 'large', type: 'standard', text: 'signin_with', locale: googleLocale }
     )
   }
   document.head.appendChild(script)
@@ -122,7 +125,7 @@ const loginNative = async () => {
     idToken = await getGoogleIdToken()
   } catch (error) {
     console.error('Login nativo com Google falhou:', error)
-    alert("Erro na autenticação. Tente novamente.")
+    alert(t('auth.authError'))
   } finally {
     loading.value = false
   }
@@ -132,7 +135,7 @@ const loginNative = async () => {
 const loginWithPassword = async () => {
   error.value = ''
   if (!captchaToken.value) {
-    error.value = 'Conclua a verificação de segurança.'
+    error.value = t('auth.captchaRequired')
     return
   }
   loading.value = true
@@ -146,8 +149,8 @@ const loginWithPassword = async () => {
     router.push('/dashboard')
   } catch (e) {
     error.value = e?.statusCode === 429
-      ? 'Muitas tentativas. Aguarde um minuto e tente novamente.'
-      : (e?.data?.error || 'Erro na autenticação. Tente novamente.')
+      ? t('auth.tooManyAttempts')
+      : (e?.data?.error || t('auth.authError'))
     resetCaptcha()
   } finally {
     loading.value = false
@@ -168,7 +171,7 @@ const handleCredentialResponse = async (response) => {
     
     router.push('/dashboard')
   } catch (error) {
-    alert("Erro na autenticação. Tente novamente.")
+    alert(t('auth.authError'))
   } finally {
     loading.value = false
   }

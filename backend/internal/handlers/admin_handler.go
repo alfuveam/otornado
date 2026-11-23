@@ -90,7 +90,7 @@ func GetAdminReportsHandler(c *fiber.Ctx) error {
 	if err := database.DB.Preload("CreatedBy").Preload("Pages", func(db *gorm.DB) *gorm.DB {
 		return db.Order("page_order ASC")
 	}).Order("created_at DESC").Find(&reports).Error; err != nil {
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Erro ao buscar boletins"})
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Erro ao buscar relatórios"})
 	}
 	return c.JSON(reports)
 }
@@ -106,14 +106,14 @@ func BlockReportHandler(c *fiber.Ctx) error {
 
 	var report models.Report
 	if err := database.DB.First(&report, "id = ?", reportID).Error; err != nil {
-		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "Boletim não encontrado"})
+		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "Relatório não encontrado"})
 	}
 
 	report.IsBlocked = req.IsBlocked
 	report.BlockReason = req.Reason
 
 	if err := database.DB.Save(&report).Error; err != nil {
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Erro ao atualizar status do boletim"})
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Erro ao atualizar status do relatório"})
 	}
 
 	return c.JSON(report)

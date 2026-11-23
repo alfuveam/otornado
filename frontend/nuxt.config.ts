@@ -34,8 +34,34 @@ export default defineNuxtConfig({
     }
   },
   modules: [
-    '@nuxtjs/tailwindcss'
+    '@nuxtjs/tailwindcss',
+    '@nuxtjs/i18n'
   ],
+  i18n: {
+    // Sem prefixo na URL: as rotas continuam iguais (o app Capacitor também).
+    strategy: 'no_prefix',
+    // Só para o módulo montar URLs absolutas (evita o aviso de baseUrl).
+    baseUrl: process.env.NUXT_PUBLIC_SITE_URL || 'https://otornado.com',
+    defaultLocale: 'pt-BR',
+    // Os textos da ajuda têm <b> e <code> (exibidos com v-html).
+    compilation: { strictMessage: false },
+    locales: [
+      { code: 'pt-BR', language: 'pt-BR', name: 'Português', file: 'pt-BR.js' },
+      { code: 'en', language: 'en-US', name: 'English', file: 'en.js' },
+      { code: 'es', language: 'es-ES', name: 'Español', file: 'es.js' }
+    ],
+    // Na primeira visita usa o idioma do navegador (Accept-Language no SSR,
+    // navigator.languages no app) e guarda a escolha num cookie; a troca
+    // manual no rodapé sobrescreve o cookie.
+    detectBrowserLanguage: {
+      useCookie: true,
+      cookieKey: 'otornado_lang',
+      cookieMaxAge: 365,
+      redirectOn: 'all',
+      alwaysRedirect: false,
+      fallbackLocale: 'pt-BR'
+    }
+  },
   css: ['~/assets/css/main.css'],
   compatibilityDate: '2024-04-03',
   vite: {

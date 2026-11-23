@@ -38,16 +38,16 @@ func CreateTemplateHandler(c *fiber.Ctx) error {
 	}
 	req.Title = strings.TrimSpace(req.Title)
 	if req.ReportID == "" || req.Title == "" {
-		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Boletim e título do modelo são obrigatórios"})
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Relatório e título do modelo são obrigatórios"})
 	}
 
 	userID := auth.GetUserIDFromContext(c)
 	var report models.Report
 	if err := database.DB.Preload("Template").Preload("Pages", func(db *gorm.DB) *gorm.DB { return db.Order("page_order ASC") }).First(&report, "id = ?", req.ReportID).Error; err != nil {
-		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "Boletim não encontrado"})
+		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "Relatório não encontrado"})
 	}
 	if report.CreatedByID != userID {
-		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "Apenas o autor pode transformar este boletim em modelo"})
+		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "Apenas o autor pode transformar este relatório em modelo"})
 	}
 
 	pages := make([]models.ReportPage, len(report.Pages))
@@ -112,7 +112,7 @@ func UseTemplateHandler(c *fiber.Ctx) error {
 		}
 		return nil
 	}); err != nil {
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Não foi possível criar o boletim a partir do modelo"})
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Não foi possível criar o relatório a partir do modelo"})
 	}
 	database.DB.Preload("Pages", func(db *gorm.DB) *gorm.DB { return db.Order("page_order ASC") }).First(&report, "id = ?", report.ID)
 	return c.Status(fiber.StatusCreated).JSON(report)

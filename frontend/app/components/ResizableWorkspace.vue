@@ -1,13 +1,13 @@
 <template>
-  <nav class="workspace-mobile-tabs" aria-label="Painéis do editor">
-    <button v-for="(label, index) in ['Seções', 'Editar', 'Prévia']" :key="label" type="button"
+  <nav class="workspace-mobile-tabs" :aria-label="$t('workspace.panels')">
+    <button v-for="(label, index) in [$t('workspace.tabSections'), $t('workspace.tabEdit'), $t('workspace.tabPreview')]" :key="label" type="button"
       :aria-controls="panelIds[index]" :aria-pressed="mobilePanel === index"
       @click="mobilePanel = index">{{ label }}</button>
   </nav>
   <div ref="workspace" class="resizable-workspace" :class="{ 'middle-collapsed': collapsed[1], [`mobile-panel-${mobilePanel}`]: true }" :style="columnStyle">
     <div id="workspace-structure" class="workspace-panel" :class="{ 'is-collapsed': collapsed[0] }"><slot name="structure" /></div>
     <div
-      v-for="(label, index) in ['Estrutura e editor', 'Editor e pré-visualização']"
+      v-for="(label, index) in [$t('workspace.divider0'), $t('workspace.divider1')]"
       :key="label"
       class="workspace-divider"
       :class="[`workspace-divider-${index}`, { 'has-collapsed-panel': collapsed[index] || collapsed[index + 1], 'at-left-edge': collapsed.slice(0, index + 1).every(Boolean), 'at-right-edge': collapsed.slice(index + 1).every(Boolean) }]"
@@ -34,12 +34,12 @@
       role="separator"
       tabindex="0"
       aria-orientation="vertical"
-      :aria-label="`Ajustar largura: ${label}`"
+      :aria-label="$t('workspace.resize', { label })"
       :aria-controls="index === 0 ? 'workspace-structure workspace-editor' : 'workspace-editor workspace-preview'"
       :aria-valuenow="Math.round(widths[index])"
       aria-valuemin="0"
       aria-valuemax="100"
-      title="Arraste para ajustar. Use as setas ← → ou dê dois cliques para restaurar."
+      :title="$t('workspace.resizeHint')"
       @pointerdown="startResize($event, index)"
       @pointermove="moveResize"
       @pointerup="endResize"
@@ -65,7 +65,8 @@ const defaultWidths = [18, 41, 41]
 const widths = useLocalStorage('otornado-editor-column-widths', [...defaultWidths], { initOnMounted: true })
 const collapsed = ref([false, false, false])
 const panelIds = ['workspace-structure', 'workspace-editor', 'workspace-preview']
-const panelNames = ['estrutura de seções', 'editor de texto', 'pré-visualização']
+const { t } = useI18n()
+const panelNames = ['structure', 'editor', 'preview']
 const dividerWidth = 4
 const visibleCount = computed(() => collapsed.value.filter(value => !value).length)
 const workspace = ref(null)
@@ -79,7 +80,7 @@ const columnStyle = computed(() => ({
   }).join(' '),
 }))
 
-const toggleLabel = (index) => `${collapsed.value[index] ? 'Mostrar' : 'Ocultar'} ${panelNames[index]}`
+const toggleLabel = (index) => t(collapsed.value[index] ? 'workspace.show' : 'workspace.hide', { panel: t(`workspace.panel.${panelNames[index]}`) })
 
 const controlSides = (index) => {
   // Adjacent dividers share one group, with one restore button per hidden panel.

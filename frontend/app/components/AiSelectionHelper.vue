@@ -6,7 +6,7 @@
       class="fixed z-50 bg-[#003366] text-white rounded-full p-2 shadow-lg hover:bg-blue-800 transition-transform transform hover:scale-110"
       :style="{ top: buttonPosition.y + 'px', left: buttonPosition.x + 'px' }"
       @click="openModal"
-      title="Melhorar com IA"
+      :title="$t('aiHelper.button')"
     >
       <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
     </button>
@@ -16,10 +16,10 @@
       <div class="bg-white rounded-lg shadow-xl w-full max-w-lg mx-4 flex flex-col max-h-[90vh]">
         <div class="flex justify-between items-center p-4 border-b">
           <div class="flex items-center gap-2">
-            <h3 class="text-lg font-bold text-[#003366]">Melhorar Seleção com IA</h3>
+            <h3 class="text-lg font-bold text-[#003366]">{{ $t('aiHelper.title') }}</h3>
             <span v-if="currentProvider" class="bg-gray-100 text-gray-600 text-xs px-2 py-0.5 rounded border border-gray-200 uppercase font-bold tracking-wider">{{ currentProvider }}</span>
           </div>
-          <button @click="closeModal" class="text-gray-500 hover:text-gray-700">
+          <button @click="closeModal" class="text-gray-500 hover:text-gray-700" :aria-label="$t('common.close')">
             <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
           </button>
         </div>
@@ -30,12 +30,12 @@
             <div class="flex justify-between items-center mb-2">
               <label class="text-xs font-bold text-violet-900 uppercase tracking-wider flex items-center gap-1">
                 <svg class="w-4 h-4 text-violet-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"></path></svg>
-                Skills do Modelo (IA)
+                {{ $t('aiHelper.skills') }}
               </label>
               <div class="flex gap-2 text-[11px] font-bold">
-                <button type="button" @click="selectAllSkills" class="text-violet-700 hover:underline">Todas</button>
+                <button type="button" @click="selectAllSkills" class="text-violet-700 hover:underline">{{ $t('aiHelper.all') }}</button>
                 <span class="text-violet-300">|</span>
-                <button type="button" @click="clearSkills" class="text-gray-500 hover:underline">Nenhuma</button>
+                <button type="button" @click="clearSkills" class="text-gray-500 hover:underline">{{ $t('aiHelper.none') }}</button>
               </div>
             </div>
             
@@ -58,34 +58,34 @@
               </button>
             </div>
             <p v-if="selectedSkillIds.length > 0" class="text-[11px] text-violet-700 mt-2 font-medium">
-              {{ selectedSkillIds.length }} skill(s) ativa(s) enviada(s) como contexto prévio.
+              {{ $t('aiHelper.activeSkills', selectedSkillIds.length) }}
             </p>
           </div>
 
           <div class="mb-4">
-            <label class="block text-sm font-medium text-gray-700 mb-1">Conteúdo Selecionado</label>
+            <label class="block text-sm font-medium text-gray-700 mb-1">{{ $t('aiHelper.selected') }}</label>
             <div class="p-3 bg-gray-50 border rounded text-sm text-gray-600 max-h-32 overflow-y-auto">
               {{ selectedText }}
             </div>
           </div>
           
           <div class="mb-4">
-            <label class="block text-sm font-medium text-gray-700 mb-1">O que deseja fazer?</label>
-            <input v-model="prompt" type="text" class="w-full border rounded p-2 text-sm text-gray-900 bg-white" placeholder="Ex: Corrigir gramática, resumir, traduzir..." @keyup.enter="improveContent" />
+            <label class="block text-sm font-medium text-gray-700 mb-1">{{ $t('aiHelper.whatToDo') }}</label>
+            <input v-model="prompt" type="text" class="w-full border rounded p-2 text-sm text-gray-900 bg-white" :placeholder="$t('aiHelper.promptPlaceholder')" @keyup.enter="improveContent" />
           </div>
           
           <div v-if="improvedText" class="mt-4 flex flex-col">
             <div class="flex justify-between items-end mb-1">
-              <label class="block text-sm font-medium text-gray-700">Resultado</label>
+              <label class="block text-sm font-medium text-gray-700">{{ $t('aiHelper.result') }}</label>
               <div class="flex gap-2">
-                <button @click="improveContent" :disabled="isGenerating" class="text-indigo-600 hover:text-indigo-800 text-xs font-bold px-2 py-1 bg-gray-100 rounded border border-gray-200 shadow-sm disabled:opacity-50" title="Gerar Novamente">
-                  ↻ Gerar
+                <button @click="improveContent" :disabled="isGenerating" class="text-indigo-600 hover:text-indigo-800 text-xs font-bold px-2 py-1 bg-gray-100 rounded border border-gray-200 shadow-sm disabled:opacity-50" :title="$t('aiHelper.regenerateTitle')">
+                  ↻ {{ $t('aiHelper.regenerate') }}
                 </button>
                 <button @click="replaceText" class="text-green-700 hover:text-green-900 text-xs font-bold px-2 py-1 bg-gray-100 rounded border border-gray-200 shadow-sm">
-                  Substituir
+                  {{ $t('aiHelper.replace') }}
                 </button>
                 <button @click="copyToClipboard" class="text-blue-700 hover:text-blue-900 text-xs font-bold px-2 py-1 bg-gray-100 rounded border border-gray-200 shadow-sm">
-                  Copiar
+                  {{ $t('common.copy') }}
                 </button>
               </div>
             </div>
@@ -96,10 +96,10 @@
         </div>
         
         <div class="p-4 border-t bg-gray-50 flex justify-end gap-2 rounded-b-lg">
-          <button @click="closeModal" class="px-4 py-2 text-gray-600 hover:text-gray-800 font-medium text-sm">Cancelar</button>
+          <button @click="closeModal" class="px-4 py-2 text-gray-600 hover:text-gray-800 font-medium text-sm">{{ $t('common.cancel') }}</button>
           <button @click="improveContent" :disabled="isGenerating || !prompt" class="px-4 py-2 bg-[#003366] text-white rounded font-bold text-sm hover:bg-blue-800 disabled:opacity-50 flex items-center gap-2">
             <span v-if="isGenerating" class="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
-            Processar
+            {{ $t('aiHelper.process') }}
           </button>
         </div>
       </div>
@@ -117,6 +117,7 @@ const props = defineProps({
   }
 })
 
+const { t } = useI18n()
 const showButton = ref(false)
 const buttonPosition = ref({ x: 0, y: 0 })
 const isModalOpen = ref(false)
@@ -241,7 +242,7 @@ const improveContent = async () => {
   
   try {
     if (!aiApiKey.value) {
-      improvedText.value = 'Chave de API (API Key) não configurada. Verifique as configurações.'
+      improvedText.value = t('ai.noKey')
       isGenerating.value = false
       return
     }
@@ -269,7 +270,7 @@ const improveContent = async () => {
     improvedText.value = response.result || response.improvedText
   } catch (error) {
     console.error('Error improving text:', error)
-    improvedText.value = 'Ocorreu um erro ao melhorar o texto.'
+    improvedText.value = t('aiHelper.error')
   } finally {
     isGenerating.value = false
   }

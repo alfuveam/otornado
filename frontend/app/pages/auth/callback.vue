@@ -2,7 +2,7 @@
   <div class="min-h-screen flex items-center justify-center bg-gray-50">
     <div class="text-center">
       <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-[#003366] mx-auto mb-4"></div>
-      <p class="text-gray-600 font-medium">Autenticando... Aguarde.</p>
+      <p class="text-gray-600 font-medium">{{ $t('auth.callback') }}</p>
     </div>
   </div>
 </template>

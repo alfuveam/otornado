@@ -4,53 +4,56 @@
     <header class="bg-[#003366] text-white px-4 py-3 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 shrink-0">
       <div class="flex items-center gap-2 sm:gap-4 flex-wrap w-full sm:w-auto">
         <NuxtLink to="/dashboard" class="text-gray-300 hover:text-white flex items-center gap-1 font-bold text-sm shrink-0">
-          &larr; Voltar
+          &larr; {{ $t('editor.back') }}
         </NuxtLink>
         <div class="h-6 w-px bg-blue-800 hidden sm:block"></div>
         <input 
           v-model="report.title" 
-          :placeholder="sourceTemplate ? 'Nome do modelo' : 'Título do Boletim'" 
+          :placeholder="sourceTemplate ? $t('editor.templateName') : $t('editor.reportTitle')" 
           class="bg-transparent border-none text-base sm:text-lg font-bold placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-blue-500 px-2 w-full sm:w-80 md:w-96"
         />
         <div class="flex items-center gap-2 mt-2 sm:mt-0 w-full sm:w-auto justify-end">
-          <span v-if="saving" class="text-xs text-blue-300 animate-pulse">Salvando...</span>
-          <span v-else class="text-xs text-blue-300">Salvo (Auto-save)</span>
+          <span v-if="saving" class="text-xs text-blue-300 animate-pulse">{{ $t('editor.saving') }}</span>
+          <span v-else class="text-xs text-blue-300">{{ $t('editor.saved') }}</span>
         </div>
       </div>
-      <button class="mobile-actions-toggle md:hidden" type="button" :aria-expanded="mobileActionsOpen" aria-controls="editor-actions" @click="mobileActionsOpen = !mobileActionsOpen">{{ mobileActionsOpen ? 'Fechar ações' : 'Ações do boletim' }}</button>
+      <button class="mobile-actions-toggle md:hidden" type="button" :aria-expanded="mobileActionsOpen" aria-controls="editor-actions" @click="mobileActionsOpen = !mobileActionsOpen">{{ mobileActionsOpen ? $t('editor.closeActions') : $t('editor.actions') }}</button>
       <div id="editor-actions" :class="{ 'mobile-actions-open': mobileActionsOpen }" class="editor-actions flex items-center gap-2 sm:gap-3 w-full sm:w-auto justify-end">
-        <button @click="isSkillsModalOpen = true" class="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-2 rounded text-xs sm:text-sm font-bold uppercase transition-colors shadow-sm flex items-center gap-1.5 w-full sm:w-auto justify-center" title="Gerenciar Skills de IA do Boletim">
+        <button @click="isSkillsModalOpen = true" class="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-2 rounded text-xs sm:text-sm font-bold uppercase transition-colors shadow-sm flex items-center gap-1.5 w-full sm:w-auto justify-center" :title="$t('editor.manageSkills')">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
-          {{ sourceTemplate ? 'Detalhes e skills' : 'Skills IA' }} ({{ availableSkills.length }})
+          {{ sourceTemplate ? $t('editor.detailsSkills') : $t('editor.aiSkills') }} ({{ availableSkills.length }})
         </button>
 		<template v-if="sourceTemplate">
-		  <button @click="isHistoryOpen = true" class="bg-white/10 hover:bg-white/20 px-3 py-2 rounded text-xs sm:text-sm font-bold uppercase w-full sm:w-auto justify-center" title="Ver e restaurar versões anteriores do modelo">
-		    Histórico
+		  <button @click="isHistoryOpen = true" class="bg-white/10 hover:bg-white/20 px-3 py-2 rounded text-xs sm:text-sm font-bold uppercase w-full sm:w-auto justify-center" :title="$t('editor.historyHint')">
+		    {{ $t('dashboard.history') }}
 		  </button>
 		  <button @click="publishTemplateVersion" :disabled="creatingTemplate" class="bg-violet-600 hover:bg-violet-700 disabled:opacity-50 px-3 sm:px-4 py-2 rounded text-xs sm:text-sm font-bold uppercase w-full sm:w-auto justify-center">
-		    {{ creatingTemplate ? 'Publicando...' : `Publicar versão ${sourceTemplate.version + 1}` }}
+		    {{ creatingTemplate ? $t('editor.publishing') : $t('editor.publishVersion', { version: sourceTemplate.version + 1 }) }}
 		  </button>
 		</template>
 		<button v-else @click="createTemplate" :disabled="creatingTemplate || !report.id" class="bg-violet-600 hover:bg-violet-700 disabled:opacity-50 px-3 sm:px-4 py-2 rounded text-xs sm:text-sm font-bold uppercase w-full sm:w-auto justify-center">
-		  {{ creatingTemplate ? 'Publicando...' : 'Publicar como modelo' }}
+		  {{ creatingTemplate ? $t('editor.publishing') : $t('editor.publishAsTemplate') }}
 		</button>
         <button @click="generatePDF" :disabled="compiling" class="bg-green-600 hover:bg-green-700 text-white px-3 sm:px-4 py-2 rounded text-xs sm:text-sm font-bold uppercase transition-colors shadow-sm flex items-center gap-2 w-full sm:w-auto justify-center">
           <svg v-if="compiling" class="animate-spin h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
           <svg v-else class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
           </svg>
-          <span class="hidden sm:inline">{{ compiling ? 'Compilando...' : 'Compilar PDF' }}</span>
+          <span class="hidden sm:inline">{{ compiling ? $t('editor.compiling') : $t('editor.compilePdf') }}</span>
           <span class="sm:hidden">PDF</span>
         </button>
         <button @click="forceSave" class="bg-blue-600 hover:bg-blue-700 px-3 sm:px-4 py-2 rounded text-xs sm:text-sm font-bold uppercase w-full sm:w-auto justify-center">
-          Salvar texto final
+          {{ $t('editor.saveFinal') }}
         </button>
       </div>
     </header>
 
     <div v-if="sourceTemplate" class="bg-violet-50 border-b border-violet-200 text-violet-900 px-4 py-1.5 text-xs shrink-0">
-      Editando o modelo <strong>“{{ sourceTemplate.title }}”</strong> — versão publicada: <strong>v{{ sourceTemplate.version }}</strong>.
-      Nome, descrição, skills e páginas ficam salvos neste rascunho e só chegam à comunidade quando você publicar uma nova versão.
+      <i18n-t keypath="editor.editingTemplate" scope="global">
+        <template #title><strong>“{{ sourceTemplate.title }}”</strong></template>
+        <template #version><strong>v{{ sourceTemplate.version }}</strong></template>
+      </i18n-t>
+      {{ $t('editor.editingTemplateNote') }}
     </div>
 
     <div v-if="pending" class="flex-1 flex items-center justify-center">
@@ -65,10 +68,10 @@
         <div class="p-3 border-b border-gray-200 bg-gray-50 flex justify-between items-center shrink-0">
           <div class="flex items-center gap-2">
             <svg class="w-4 h-4 text-[#003366]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h7"></path></svg>
-            <h3 class="font-bold text-gray-700 text-xs uppercase tracking-wider">Estrutura de Seções</h3>
+            <h3 class="font-bold text-gray-700 text-xs uppercase tracking-wider">{{ $t('editor.structure') }}</h3>
           </div>
-          <button @click="addMainSection" class="bg-[#003366] hover:bg-blue-900 text-white px-2 py-1 rounded text-xs font-bold transition-colors shadow-sm flex items-center gap-1" title="Nova Seção Principal">
-            <span>+ Seção</span>
+          <button @click="addMainSection" class="bg-[#003366] hover:bg-blue-900 text-white px-2 py-1 rounded text-xs font-bold transition-colors shadow-sm flex items-center gap-1" :title="$t('editor.newSection')">
+            <span>+ {{ $t('editor.section') }}</span>
           </button>
         </div>
 
@@ -78,7 +81,7 @@
             <input 
               v-model="pageSearchQuery" 
               type="text" 
-              placeholder="Buscar seções ou páginas..." 
+              :placeholder="$t('editor.searchSections')" 
               class="w-full text-xs bg-gray-50 border border-gray-200 rounded pl-7 pr-2 py-1 text-gray-700 focus:outline-none focus:bg-white focus:ring-1 focus:ring-blue-500"
             />
             <svg class="w-3.5 h-3.5 text-gray-400 absolute left-2 top-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
@@ -139,16 +142,16 @@
                 <button 
                   @click.stop="addSubSectionToSection(sec)" 
                   class="px-1.5 py-0.5 text-[10px] bg-blue-100 hover:bg-blue-200 text-[#003366] rounded font-bold transition-colors"
-                  title="Adicionar Sub-seção"
+                  :title="$t('editor.addSubsection')"
                 >
-                  + Sub
+                  + {{ $t('editor.sub') }}
                 </button>
                 <button 
                   @click.stop="addPageToSection(sec)" 
                   class="px-1.5 py-0.5 text-[10px] bg-emerald-100 hover:bg-emerald-200 text-emerald-800 rounded font-bold transition-colors"
-                  title="Adicionar Página"
+                  :title="$t('editor.addPage')"
                 >
-                  + Pág
+                  + {{ $t('editor.pageShort') }}
                 </button>
               </div>
             </div>
@@ -206,9 +209,9 @@
                   <button 
                     @click.stop="addPageToSubSection(sec, subSec)" 
                     class="px-1.5 py-0.5 text-[9px] bg-emerald-100 hover:bg-emerald-200 text-emerald-800 rounded font-bold transition-colors shrink-0"
-                    title="Adicionar Página à Sub-seção"
+                    :title="$t('editor.addPageToSub')"
                   >
-                    + Pág
+                    + {{ $t('editor.pageShort') }}
                   </button>
                 </div>
 
@@ -241,8 +244,8 @@
                     <div class="flex items-center gap-1.5 min-w-0 flex-1 ml-1">
                       <input
                     v-model="report.pages[page.originalIndex].title"
-                    :placeholder="`Página ${page.originalIndex + 1}`"
-                    aria-label="Título da página"
+                    :placeholder="$t('common.pageN', { n: page.originalIndex + 1 })"
+                    :aria-label="$t('editor.pageTitle')"
                     @mousedown.stop
                     @dragstart.stop
                     class="bg-transparent border-none text-xs focus:outline-none focus:bg-white focus:ring-1 focus:ring-blue-400 px-1 rounded truncate w-full"
@@ -250,9 +253,9 @@
                     </div>
 
                     <div class="flex items-center gap-0.5 page-actions opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100 transition-opacity shrink-0 text-xs">
-                      <button aria-label="Mover página para cima" @click.stop="movePageUp(page.originalIndex)" :disabled="page.originalIndex === 0" class="p-0.5 text-gray-400 hover:text-blue-600 disabled:opacity-20">▲</button>
-                      <button aria-label="Mover página para baixo" @click.stop="movePageDown(page.originalIndex)" :disabled="page.originalIndex === report.pages.length - 1" class="p-0.5 text-gray-400 hover:text-blue-600 disabled:opacity-20">▼</button>
-                      <button aria-label="Excluir página" @click.stop="removePage(page.originalIndex)" class="p-0.5 text-red-400 hover:text-red-600 font-bold">&times;</button>
+                      <button :aria-label="$t('editor.moveUp')" @click.stop="movePageUp(page.originalIndex)" :disabled="page.originalIndex === 0" class="p-0.5 text-gray-400 hover:text-blue-600 disabled:opacity-20">▲</button>
+                      <button :aria-label="$t('editor.moveDown')" @click.stop="movePageDown(page.originalIndex)" :disabled="page.originalIndex === report.pages.length - 1" class="p-0.5 text-gray-400 hover:text-blue-600 disabled:opacity-20">▼</button>
+                      <button :aria-label="$t('editor.deletePage')" @click.stop="removePage(page.originalIndex)" class="p-0.5 text-red-400 hover:text-red-600 font-bold">&times;</button>
                     </div>
                   </div>
                 </div>
@@ -281,8 +284,8 @@
                 <div class="flex items-center gap-1.5 min-w-0 flex-1 ml-1">
                   <input
                     v-model="report.pages[page.originalIndex].title"
-                    :placeholder="`Página ${page.originalIndex + 1}`"
-                    aria-label="Título da página"
+                    :placeholder="$t('common.pageN', { n: page.originalIndex + 1 })"
+                    :aria-label="$t('editor.pageTitle')"
                     @mousedown.stop
                     @dragstart.stop
                     class="bg-transparent border-none text-xs focus:outline-none focus:bg-white focus:ring-1 focus:ring-blue-400 px-1 rounded truncate w-full"
@@ -290,9 +293,9 @@
                 </div>
 
                 <div class="flex items-center gap-0.5 page-actions opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100 transition-opacity shrink-0 text-xs">
-                  <button aria-label="Mover página para cima" @click.stop="movePageUp(page.originalIndex)" :disabled="page.originalIndex === 0" class="p-0.5 text-gray-400 hover:text-blue-600 disabled:opacity-20">▲</button>
-                  <button aria-label="Mover página para baixo" @click.stop="movePageDown(page.originalIndex)" :disabled="page.originalIndex === report.pages.length - 1" class="p-0.5 text-gray-400 hover:text-blue-600 disabled:opacity-20">▼</button>
-                  <button aria-label="Excluir página" @click.stop="removePage(page.originalIndex)" class="p-0.5 text-red-400 hover:text-red-600 font-bold">&times;</button>
+                  <button :aria-label="$t('editor.moveUp')" @click.stop="movePageUp(page.originalIndex)" :disabled="page.originalIndex === 0" class="p-0.5 text-gray-400 hover:text-blue-600 disabled:opacity-20">▲</button>
+                  <button :aria-label="$t('editor.moveDown')" @click.stop="movePageDown(page.originalIndex)" :disabled="page.originalIndex === report.pages.length - 1" class="p-0.5 text-gray-400 hover:text-blue-600 disabled:opacity-20">▼</button>
+                  <button :aria-label="$t('editor.deletePage')" @click.stop="removePage(page.originalIndex)" class="p-0.5 text-red-400 hover:text-red-600 font-bold">&times;</button>
                 </div>
               </div>
               </template>
@@ -304,7 +307,7 @@
             v-if="dropTarget && dropTarget.type === 'bottom'"
             class="h-10 border-2 border-dashed border-blue-600 bg-blue-100/80 rounded flex items-center justify-center text-xs font-bold text-blue-700 animate-pulse my-2"
           >
-            Mover para o final do documento
+            {{ $t('editor.moveToEnd') }}
           </div>
         </div>
       </aside>
@@ -313,7 +316,7 @@
       <!-- Middle (Editor) -->
       <main class="flex-1 flex flex-col min-w-0 border-b md:border-b-0 border-gray-200 bg-white shadow-inner relative min-h-0">
         <div v-if="report.pages.length === 0" class="flex-1 flex items-center justify-center text-gray-400">
-          Crie uma página na barra lateral para começar a editar.
+          {{ $t('editor.createPageHint') }}
         </div>
         <div v-else class="flex-1 flex flex-col h-full overflow-hidden">
           <div class="bg-gray-50 px-4 py-2 border-b border-gray-200 flex justify-between items-center shrink-0">
@@ -327,14 +330,14 @@
               </span>
               <input
                 v-model="report.pages[selectedPageIndex].title"
-                placeholder="Sem Título"
-                aria-label="Título da página"
+                :placeholder="$t('common.untitled')"
+                :aria-label="$t('editor.pageTitle')"
                 class="bg-transparent border-none uppercase font-bold text-gray-600 focus:outline-none focus:bg-white focus:ring-1 focus:ring-blue-400 px-1 rounded min-w-0"
               />
             </h2>
             <button @click="generateIA" :disabled="loadingIA" class="bg-[#B30000] hover:bg-red-800 text-white px-3 py-1.5 rounded-sm text-xs font-bold disabled:opacity-50 transition-colors shadow flex items-center gap-2 uppercase">
               <svg v-if="loadingIA" class="animate-spin h-3 w-3" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
-              {{ loadingIA ? 'Processando IA...' : 'Gerar Oficial (IA)' }}
+              {{ loadingIA ? $t('editor.processingAi') : $t('editor.generateAi') }}
             </button>
           </div>
           <RichEditor 
@@ -359,11 +362,11 @@
               :disabled="selectedPageIndex <= 0"
               class="px-2.5 py-1 rounded bg-white border border-gray-300 hover:bg-blue-50 text-gray-700 disabled:opacity-30 font-semibold flex items-center gap-1 transition-colors shadow-sm"
             >
-              &larr; Anterior
+              &larr; {{ $t('survey.previous') }}
             </button>
 
             <div class="flex items-center gap-2 font-bold text-gray-700">
-              <span>Página {{ selectedPageIndex + 1 }} de {{ report.pages.length }}</span>
+              <span>{{ $t('report.pageOf', { n: selectedPageIndex + 1, total: report.pages.length }) }}</span>
             </div>
 
             <button 
@@ -371,7 +374,7 @@
               :disabled="selectedPageIndex >= report.pages.length - 1"
               class="px-2.5 py-1 rounded bg-white border border-gray-300 hover:bg-blue-50 text-gray-700 disabled:opacity-30 font-semibold flex items-center gap-1 transition-colors shadow-sm"
             >
-              Próxima &rarr;
+              {{ $t('editor.next') }} &rarr;
             </button>
           </div>
         </div>
@@ -386,7 +389,7 @@
               @click="previewMode = 'html'" 
               :class="['px-3 py-1 rounded transition-colors', previewMode === 'html' ? 'bg-[#003366] text-white shadow-sm' : 'text-gray-600 hover:text-gray-900']"
             >
-              🌐 HTML (Ao Vivo)
+              🌐 {{ $t('editor.htmlLive') }}
             </button>
             <button 
               @click="previewMode = 'pdf'" 
@@ -397,43 +400,43 @@
           </div>
           
           <div class="flex items-center gap-2 flex-wrap">
-            <select v-model="report.documentType" title="Tipo de documento" class="text-xs border-gray-300 rounded text-gray-700 px-2 py-1 bg-white">
-			  <option value="boletim">Boletim</option><option value="relatorio">Relatório</option><option value="alerta">Alerta</option>
+            <select v-model="report.documentType" :title="$t('editor.docType')" class="text-xs border-gray-300 rounded text-gray-700 px-2 py-1 bg-white">
+			  <option value="boletim">{{ $t('editor.typeBulletin') }}</option><option value="relatorio">{{ $t('editor.typeReport') }}</option><option value="alerta">{{ $t('editor.typeAlert') }}</option>
 			</select>
-            <select v-model="selectedPaperSize" @change="applyPaperPreset" title="Formato do papel" class="text-xs border-gray-300 rounded text-gray-700 px-2 py-1 bg-white focus:outline-none focus:ring-1 focus:ring-blue-500">
+            <select v-model="selectedPaperSize" @change="applyPaperPreset" :title="$t('editor.paperFormat')" class="text-xs border-gray-300 rounded text-gray-700 px-2 py-1 bg-white focus:outline-none focus:ring-1 focus:ring-blue-500">
               <option value="a4">A4 — 210 × 297 mm</option>
               <option value="a5">A5 — 148 × 210 mm</option>
-              <option value="letter">Carta — 215,9 × 279,4 mm</option>
-              <option value="legal">Ofício — 215,9 × 355,6 mm</option>
-			  <option value="custom">Personalizado</option>
+              <option value="letter">{{ $t('editor.paperLetter') }}</option>
+              <option value="legal">{{ $t('editor.paperLegal') }}</option>
+			  <option value="custom">{{ $t('editor.paperCustom') }}</option>
             </select>
-			<label class="flex items-center gap-1 text-xs text-gray-600">Largura
-			  <input v-model.number="report.paperWidthMm" @input="selectedPaperSize = 'custom'" type="number" min="50" max="1000" step="0.1" title="Largura em milímetros" class="w-20 text-xs border-gray-300 rounded px-2 py-1 bg-white" /> mm
+			<label class="flex items-center gap-1 text-xs text-gray-600">{{ $t('editor.width') }}
+			  <input v-model.number="report.paperWidthMm" @input="selectedPaperSize = 'custom'" type="number" min="50" max="1000" step="0.1" :title="$t('editor.widthMm')" class="w-20 text-xs border-gray-300 rounded px-2 py-1 bg-white" /> mm
 			</label>
-			<label class="flex items-center gap-1 text-xs text-gray-600">Altura
-			  <input v-model.number="report.paperHeightMm" @input="selectedPaperSize = 'custom'" type="number" min="50" max="1000" step="0.1" title="Altura em milímetros" class="w-20 text-xs border-gray-300 rounded px-2 py-1 bg-white" /> mm
+			<label class="flex items-center gap-1 text-xs text-gray-600">{{ $t('editor.height') }}
+			  <input v-model.number="report.paperHeightMm" @input="selectedPaperSize = 'custom'" type="number" min="50" max="1000" step="0.1" :title="$t('editor.heightMm')" class="w-20 text-xs border-gray-300 rounded px-2 py-1 bg-white" /> mm
 			</label>
 
             <div class="flex items-center gap-2">
               <input type="checkbox" id="isPublic" v-model="report.isPublic" class="w-4 h-4 text-[#003366] rounded border-gray-300">
-              <label for="isPublic" class="text-xs font-bold text-gray-700 uppercase">Público</label>
+              <label for="isPublic" class="text-xs font-bold text-gray-700 uppercase">{{ $t('dashboard.colPublic') }}</label>
             </div>
           </div>
         </div>
         
         <label v-if="previewMode === 'html'" class="mobile-preview-zoom md:hidden">
-          Zoom da prévia
-          <select v-model="mobilePreviewZoom" aria-label="Zoom da prévia">
-            <option value="fit">Ajustar à tela</option><option value="0.75">75%</option><option value="1">100%</option><option value="1.5">150%</option>
+          {{ $t('editor.zoom') }}
+          <select v-model="mobilePreviewZoom" :aria-label="$t('editor.zoom')">
+            <option value="fit">{{ $t('editor.zoomFit') }}</option><option value="0.75">75%</option><option value="1">100%</option><option value="1.5">150%</option>
           </select>
         </label>
         <!-- Live HTML Preview Mode -->
         <div v-if="previewMode === 'html'" ref="previewContainer" class="preview-scroll flex-1 min-h-0 p-4 overflow-auto bg-gray-200/80 space-y-6 flex flex-col items-center">
           <div class="text-xs font-semibold text-gray-500 uppercase tracking-wider flex justify-between items-center px-1 w-full max-w-[210mm] shrink-0">
-            <span>Pré-visualização HTML Nativa</span>
+            <span>{{ $t('editor.nativePreview') }}</span>
             <span class="text-emerald-600 flex items-center gap-1 font-bold">
               <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-              Tempo Real
+              {{ $t('editor.realtime') }}
             </span>
           </div>
 
@@ -456,7 +459,7 @@
             <div class="border-b border-gray-200 pb-2 mb-4 flex justify-between items-center text-xs font-bold text-[#003366] uppercase tracking-wider select-none shrink-0">
               <div class="flex items-center gap-1.5 min-w-0">
                 <span class="bg-blue-100 text-[#003366] px-2 py-0.5 rounded font-extrabold text-[11px] truncate">
-                  {{ page.sectionTitle || page.title || 'Seção' }}
+                  {{ page.sectionTitle || page.title || $t('report.section') }}
                 </span>
                 <span v-if="page.subSectionTitle" class="text-blue-700 font-bold truncate">
                   &rsaquo; {{ page.subSectionTitle }}
@@ -465,7 +468,7 @@
                   &rsaquo; {{ page.title }}
                 </span>
               </div>
-              <span class="text-gray-400 text-[10px] font-mono shrink-0 ml-2">Página {{ idx + 1 }} de {{ report.pages.length }}</span>
+              <span class="text-gray-400 text-[10px] font-mono shrink-0 ml-2">{{ $t('report.pageOf', { n: idx + 1, total: report.pages.length }) }}</span>
             </div>
 
             <!-- Page Content (Rich HTML) -->
@@ -480,21 +483,21 @@
             v-if="pdfDataUrl && !isNative" 
             :src="pdfDataUrl" 
             class="w-full h-full border border-gray-300 shadow-lg rounded bg-white"
-            title="PDF Preview"
+            :title="$t('editor.pdfPreview')"
           ></iframe>
           <!-- No app o WebView não exibe PDF: abre pelo menu de compartilhar -->
           <div v-else-if="pdfDataUrl && isNative" class="flex-1 flex flex-col items-center justify-center text-gray-500 bg-white border border-gray-300 rounded m-4 p-6 text-center">
-            <p class="font-medium text-sm">PDF compilado.</p>
+            <p class="font-medium text-sm">{{ $t('editor.pdfCompiled') }}</p>
             <button @click="openPdfNative" :disabled="sharingPdf" class="mt-3 bg-[#003366] text-white px-4 py-2 rounded text-xs font-bold uppercase shadow hover:bg-blue-900 transition-colors disabled:opacity-50">
-              {{ sharingPdf ? 'Abrindo...' : 'Abrir / Compartilhar PDF' }}
+              {{ sharingPdf ? $t('dashboard.opening') : $t('editor.sharePdf') }}
             </button>
-            <button @click="generatePDF" class="mt-2 text-xs text-[#003366] hover:underline">Compilar de novo</button>
+            <button @click="generatePDF" class="mt-2 text-xs text-[#003366] hover:underline">{{ $t('editor.compileAgain') }}</button>
           </div>
           <div v-else class="flex-1 flex flex-col items-center justify-center text-gray-400 bg-white border border-dashed border-gray-300 rounded m-4">
             <svg class="w-16 h-16 mb-4 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
-            <p class="font-medium text-sm">Nenhum PDF compilado ainda.</p>
+            <p class="font-medium text-sm">{{ $t('editor.noPdf') }}</p>
             <button @click="generatePDF" class="mt-3 bg-[#003366] text-white px-4 py-2 rounded text-xs font-bold uppercase shadow hover:bg-blue-900 transition-colors">
-              Compilar PDF Agora
+              {{ $t('editor.compileNow') }}
             </button>
           </div>
         </div>
@@ -520,33 +523,33 @@
         <div class="flex justify-between items-center p-4 border-b">
           <div class="flex items-center gap-2">
             <svg class="w-5 h-5 text-violet-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
-            <h3 class="text-lg font-bold text-[#003366]">{{ sourceTemplate ? 'Detalhes e skills do modelo' : 'Skills de IA do Boletim' }}</h3>
+            <h3 class="text-lg font-bold text-[#003366]">{{ sourceTemplate ? $t('editor.skillsTitleTemplate') : $t('editor.skillsTitle') }}</h3>
           </div>
-          <button @click="isSkillsModalOpen = false" class="text-gray-500 hover:text-gray-700">
+          <button @click="isSkillsModalOpen = false" class="text-gray-500 hover:text-gray-700" :aria-label="$t('common.close')">
             <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
           </button>
         </div>
         
         <div class="p-4 flex-1 overflow-y-auto space-y-4">
           <template v-if="sourceTemplate">
-            <label class="block text-xs font-bold text-[#003366] uppercase tracking-wider">Nome do modelo
+            <label class="block text-xs font-bold text-[#003366] uppercase tracking-wider">{{ $t('editor.templateName') }}
               <input v-model="report.title" class="mt-1 w-full border border-gray-300 rounded px-2 py-1.5 text-sm font-normal normal-case tracking-normal text-gray-900 bg-white" />
             </label>
-            <label class="block text-xs font-bold text-[#003366] uppercase tracking-wider">Descrição
-              <textarea v-model="report.description" rows="3" class="mt-1 w-full border border-gray-300 rounded px-2 py-1.5 text-sm font-normal normal-case tracking-normal text-gray-900 bg-white" placeholder="Ajude outras pessoas a encontrar este modelo"></textarea>
+            <label class="block text-xs font-bold text-[#003366] uppercase tracking-wider">{{ $t('editor.description') }}
+              <textarea v-model="report.description" rows="3" class="mt-1 w-full border border-gray-300 rounded px-2 py-1.5 text-sm font-normal normal-case tracking-normal text-gray-900 bg-white" :placeholder="$t('editor.descriptionPlaceholder')"></textarea>
             </label>
           </template>
           <p v-else class="text-xs text-gray-600">
-            Skills ativas para este boletim. Você pode adicionar skills adicionais sem alterar o modelo original.
+            {{ $t('editor.skillsIntro') }}
           </p>
           
           <!-- Skills herdadas do Modelo (somente leitura) -->
           <div v-if="report.template && report.template.skills && report.template.skills.length > 0" class="space-y-2">
-            <h4 class="text-xs font-bold text-violet-900 uppercase tracking-wider">Skills Herdadas do Modelo ({{ report.template.title }})</h4>
+            <h4 class="text-xs font-bold text-violet-900 uppercase tracking-wider">{{ $t('editor.inheritedSkills', { title: report.template.title }) }}</h4>
             <div v-for="(sk, sIdx) in report.template.skills" :key="`tpl-${sIdx}`" class="bg-gray-50 border border-gray-200 rounded p-2.5 text-xs space-y-1">
               <div class="flex justify-between items-center">
                 <span class="font-bold text-gray-800">⚡ {{ sk.name || `Skill #${sIdx + 1}` }}</span>
-                <span class="px-1.5 py-0.5 bg-violet-100 text-violet-800 rounded text-[10px] font-bold">Do Modelo</span>
+                <span class="px-1.5 py-0.5 bg-violet-100 text-violet-800 rounded text-[10px] font-bold">{{ $t('editor.fromTemplate') }}</span>
               </div>
               <p class="text-gray-600 italic whitespace-pre-line text-[11px]">{{ sk.promptText }}</p>
             </div>
@@ -554,28 +557,28 @@
 
           <!-- Skills Adicionais do Boletim (editáveis) -->
           <div class="space-y-2">
-            <h4 class="text-xs font-bold text-[#003366] uppercase tracking-wider">{{ sourceTemplate ? 'Skills da IA do modelo' : 'Skills Adicionais deste Boletim' }}</h4>
+            <h4 class="text-xs font-bold text-[#003366] uppercase tracking-wider">{{ sourceTemplate ? $t('editor.templateSkills') : $t('editor.extraSkills') }}</h4>
             <div v-if="!report.customSkills || report.customSkills.length === 0" class="text-center py-4 bg-gray-50 border border-dashed border-gray-300 rounded text-xs text-gray-500">
-              {{ sourceTemplate ? 'Nenhuma skill configurada para este modelo.' : 'Nenhuma skill adicional adicionada especificamente para este boletim.' }}
+              {{ sourceTemplate ? $t('editor.noTemplateSkills') : $t('editor.noExtraSkills') }}
             </div>
             
             <div v-for="(sk, sIdx) in (report.customSkills || [])" :key="`custom-${sIdx}`" class="bg-violet-50/60 border border-violet-200 rounded p-3 text-xs space-y-1.5">
               <div class="flex justify-between items-center gap-2">
-                <input v-model="sk.name" class="flex-1 font-bold border border-gray-300 rounded px-2 py-1 text-xs text-violet-950 bg-white" placeholder="Nome da Skill (ex: Tom Formal)" />
-                <button @click="removeReportSkill(sIdx)" class="text-red-600 hover:text-red-800 text-xs font-bold px-1.5 py-0.5 bg-white border border-gray-200 rounded">Remover</button>
+                <input v-model="sk.name" class="flex-1 font-bold border border-gray-300 rounded px-2 py-1 text-xs text-violet-950 bg-white" :placeholder="$t('editor.skillName')" />
+                <button @click="removeReportSkill(sIdx)" class="text-red-600 hover:text-red-800 text-xs font-bold px-1.5 py-0.5 bg-white border border-gray-200 rounded">{{ $t('adminSurvey.remove') }}</button>
               </div>
-              <textarea v-model="sk.promptText" rows="3" class="w-full border border-gray-300 rounded px-2 py-1 text-xs bg-white text-gray-800" placeholder="Instruções para a IA enviadas antes da solicitação..."></textarea>
+              <textarea v-model="sk.promptText" rows="3" class="w-full border border-gray-300 rounded px-2 py-1 text-xs bg-white text-gray-800" :placeholder="$t('editor.skillPrompt')"></textarea>
             </div>
             
             <button @click="addReportSkill" class="w-full py-2 bg-violet-100 hover:bg-violet-200 text-violet-800 rounded font-bold text-xs border border-violet-300 border-dashed flex items-center justify-center gap-1">
-              {{ sourceTemplate ? '+ Nova skill do modelo' : '+ Adicionar Skill Adicional ao Boletim' }}
+              + {{ sourceTemplate ? $t('editor.newTemplateSkill') : $t('editor.addExtraSkill') }}
             </button>
           </div>
         </div>
 
         <div class="p-4 border-t bg-gray-50 flex justify-end gap-2 rounded-b-lg">
           <button @click="saveSkillsAndClose" class="px-4 py-2 bg-[#003366] text-white rounded font-bold text-sm hover:bg-blue-900">
-            Salvar Alterações
+            {{ $t('editor.saveChanges') }}
           </button>
         </div>
       </div>
@@ -592,6 +595,14 @@ import HeadingOutline from '~/components/HeadingOutline.vue'
 import { getDocumentOutline } from '~/utils/documentOutline'
 import ResizableWorkspace from '~/components/ResizableWorkspace.vue'
 import TemplateHistoryModal from '~/components/TemplateHistoryModal.vue'
+
+const { t, locale, availableLocales } = useI18n()
+// Títulos-padrão gerados pelo editor ficam no idioma de quem criou; para
+// reconhecê-los depois, compara com a tradução de todos os idiomas.
+const inAllLocales = (key) => availableLocales.map(l => t(key, {}, { locale: l }))
+const untitledTitles = computed(() => inAllLocales('home.untitled'))
+const continuationRe = computed(() => new RegExp(`\\s*\\((?:${inAllLocales('editor.continuation').join('|')})\\)$`, 'i'))
+const genericPageRe = computed(() => new RegExp(`^(?:${inAllLocales('editor.pageWord').join('|')})\\s+\\d+`, 'i'))
 
 definePageMeta({
   middleware: [
@@ -670,6 +681,7 @@ const currentPaperDimensions = computed(() => {
 })
 
 const pageSearchQuery = ref('')
+const outlineOptions = computed(() => ({ locale: locale.value, untitled: t('admin.noTitle') }))
 const richEditor = ref(null)
 
 const movePageUp = (index) => {
@@ -697,7 +709,7 @@ const movePageDown = (index) => {
 const duplicatePage = (index) => {
   const sourcePage = report.value.pages[index]
   const newPage = {
-    title: `${sourcePage.title} (Cópia)`,
+    title: `${sourcePage.title} (${t('editor.copy')})`,
     content: sourcePage.content,
     pageOrder: index + 1
   }
@@ -714,14 +726,14 @@ const selectHeading = async (heading) => {
 
 const report = ref({
   id: null,
-  title: 'Boletim Sem Título',
+  title: t('home.untitled'),
   description: '',
   publishText: '',
   isPublic: false,
 	  documentType: 'boletim', paperWidthMm: 210, paperHeightMm: 297,
 	  templateId: '',
   pages: [
-    { title: 'Introdução', content: '<p>Comece a escrever...</p>', pageOrder: 0 }
+    { title: t('editor.introTitle'), content: `<p>${t('editor.startWriting')}</p>`, pageOrder: 0 }
   ]
 })
 
@@ -780,14 +792,14 @@ const fetchReport = async () => {
 		  report.value.paperHeightMm ||= 297
 		  syncPaperPreset()
       if (!report.value.pages || report.value.pages.length === 0) {
-        report.value.pages = [{ title: 'Página 1', content: report.value.publishText || '', pageOrder: 0 }]
+        report.value.pages = [{ title: t('common.pageN', { n: 1 }), content: report.value.publishText || '', pageOrder: 0 }]
       }
     } else {
-      alert("Relatório não encontrado")
+      alert(t('editor.errNotFound'))
       router.push('/dashboard')
     }
   } catch (e) {
-    alert("Erro ao carregar")
+    alert(t('editor.errLoad'))
   } finally {
     pending.value = false
   }
@@ -876,9 +888,9 @@ const saveSkillsAndClose = async () => {
 
 const createTemplate = async () => {
   if (!report.value.id) return
-  const title = window.prompt('Nome do modelo:', report.value.title)
+  const title = window.prompt(t('editor.promptTemplateName'), report.value.title)
   if (title === null || !title.trim()) return
-  const description = window.prompt('Descrição para ajudar outras pessoas a encontrá-lo:', report.value.description || '')
+  const description = window.prompt(t('editor.promptTemplateDescription'), report.value.description || '')
   if (description === null) return
 
   creatingTemplate.value = true
@@ -894,9 +906,9 @@ const createTemplate = async () => {
         skills: availableSkills.value
       }
     })
-    alert('Modelo publicado separadamente com suas skills. Este boletim continua sendo o seu texto final editável.')
+    alert(t('editor.templatePublished'))
   } catch (e) {
-    alert(e?.data?.error || 'Não foi possível publicar o modelo.')
+    alert(e?.data?.error || t('editor.errPublishTemplate'))
   } finally {
     creatingTemplate.value = false
   }
@@ -909,8 +921,8 @@ const loadSourceTemplate = async (templateId) => {
     return
   }
   try {
-    const t = await $fetch(`${apiBase}/templates/${templateId}`)
-    sourceTemplate.value = { id: t.id, title: t.title, version: t.version || 1 }
+    const tpl = await $fetch(`${apiBase}/templates/${templateId}`)
+    sourceTemplate.value = { id: tpl.id, title: tpl.title, version: tpl.version || 1 }
   } catch (e) {
     sourceTemplate.value = null
   }
@@ -919,7 +931,7 @@ const loadSourceTemplate = async (templateId) => {
 // Publica o rascunho (nome, descrição, skills e páginas) como nova versão do modelo.
 const publishTemplateVersion = async () => {
   if (!sourceTemplate.value || !report.value.id) return
-  const note = window.prompt(`O que mudou na versão ${sourceTemplate.value.version + 1}? (opcional)`, '')
+  const note = window.prompt(t('editor.promptVersionNote', { version: sourceTemplate.value.version + 1 }), '')
   if (note === null) return
   creatingTemplate.value = true
   try {
@@ -936,9 +948,9 @@ const publishTemplateVersion = async () => {
       }
     })
     sourceTemplate.value = { ...sourceTemplate.value, title: res.template.title, version: res.template.version }
-    alert(res.changed ? `Versão ${res.template.version} do modelo publicada.` : 'Nenhuma alteração em relação à versão publicada.')
+    alert(res.changed ? t('editor.versionPublished', { version: res.template.version }) : t('editor.noChanges'))
   } catch (e) {
-    alert(e?.data?.error || 'Não foi possível publicar a nova versão do modelo.')
+    alert(e?.data?.error || t('editor.errPublishVersion'))
   } finally {
     creatingTemplate.value = false
   }
@@ -1078,7 +1090,7 @@ const onDrop = (event, target) => {
     } else if (target.type === 'bottom') {
       targetIndex = pages.length
       const lastPage = pages[pages.length - 1]
-      targetSecTitle = lastPage ? (lastPage.sectionTitle || lastPage.title) : 'Seção Principal'
+      targetSecTitle = lastPage ? (lastPage.sectionTitle || lastPage.title) : t('editor.mainSection')
       targetSubTitle = lastPage ? (lastPage.subSectionTitle || '') : ''
     }
 
@@ -1173,16 +1185,16 @@ const sectionTree = computed(() => {
 
     if (!secName) {
       // Se for página de continuação ou página genérica ("Página 2", "Página 3"), herda a seção atual
-      const isGenericOrContinuation = /^Página\s+\d+/i.test(page.title || '') || (page.title || '').includes('(Continuação)')
+      const isGenericOrContinuation = genericPageRe.value.test(page.title || '') || continuationRe.value.test(page.title || '')
       if (isGenericOrContinuation && currentSection) {
         secName = currentSection.title
       } else {
-        secName = (page.title || '').replace(/\s*\(Continuação\)$/i, '').trim()
+        secName = (page.title || '').replace(continuationRe.value, '').trim()
       }
     }
 
     if (!secName) {
-      secName = currentSection ? currentSection.title : `Seção ${tree.length + 1}`
+      secName = currentSection ? currentSection.title : t('editor.sectionN', { n: tree.length + 1 })
     }
 
     // Persistir o nome da seção no objeto da página
@@ -1200,9 +1212,9 @@ const sectionTree = computed(() => {
 
     // 2. Resolver nome da Sub-seção
     let subName = page.subSectionTitle
-    if (!subName && page.title && page.title.includes('(Continuação)') && index > 0) {
+    if (!subName && page.title && continuationRe.value.test(page.title) && index > 0) {
       const prevPage = report.value.pages[index - 1]
-      if (prevPage && (prevPage.sectionTitle === secName || (prevPage.title || '').replace(/\s*\(Continuação\)$/i, '').trim() === secName)) {
+      if (prevPage && (prevPage.sectionTitle === secName || (prevPage.title || '').replace(continuationRe.value, '').trim() === secName)) {
         subName = prevPage.subSectionTitle
       }
     }
@@ -1237,9 +1249,9 @@ const sectionTree = computed(() => {
       ...section.subSections.map((subSec, subIdx) => ({ key: `sub-${subIdx}`, subSec, subIdx, order: subSec.pages[0].originalIndex })),
       ...section.directPages.map(page => ({ key: `page-${page.originalIndex}`, page, order: page.originalIndex }))
     ].sort((a, b) => a.order - b.order)
-    section.headings = getDocumentOutline(section.directPages, pageSearchQuery.value)
+    section.headings = getDocumentOutline(section.directPages, pageSearchQuery.value, outlineOptions.value)
     for (const subSection of section.subSections) {
-      subSection.headings = getDocumentOutline(subSection.pages, pageSearchQuery.value)
+      subSection.headings = getDocumentOutline(subSection.pages, pageSearchQuery.value, outlineOptions.value)
     }
   }
 
@@ -1269,10 +1281,10 @@ const updateSubSectionTitle = (subSec, newTitle) => {
 }
 
 const addMainSection = () => {
-  const secName = `Seção ${sectionTree.value.length + 1}`
+  const secName = t('editor.sectionN', { n: sectionTree.value.length + 1 })
   const insertIndex = report.value.pages.length
   report.value.pages.push({
-    title: `${secName} - Pág 1`,
+    title: `${secName} - ${t('editor.pageShort')} 1`,
     sectionTitle: secName,
     subSectionTitle: '',
     content: '<p></p>',
@@ -1282,7 +1294,7 @@ const addMainSection = () => {
 }
 
 const addSubSectionToSection = (sec) => {
-  const subName = `Sub-seção ${sec.subSections.length + 1}`
+  const subName = t('editor.subsectionN', { n: sec.subSections.length + 1 })
   
   let lastIndex = -1
   if (sec.subSections.length > 0) {
@@ -1297,7 +1309,7 @@ const addSubSectionToSection = (sec) => {
   const insertIndex = lastIndex + 1
 
   report.value.pages.splice(insertIndex, 0, {
-    title: `${subName} - Pág 1`,
+    title: `${subName} - ${t('editor.pageShort')} 1`,
     sectionTitle: sec.title,
     subSectionTitle: subName,
     content: '<p></p>',
@@ -1323,7 +1335,7 @@ const addPageToSection = (sec) => {
   const totalPagesInSec = sec.directPages.length + sec.subSections.reduce((acc, s) => acc + s.pages.length, 0)
 
   report.value.pages.splice(insertIndex, 0, {
-    title: `${sec.title} - Pág ${totalPagesInSec + 1}`,
+    title: `${sec.title} - ${t('editor.pageShort')} ${totalPagesInSec + 1}`,
     sectionTitle: sec.title,
     subSectionTitle: '',
     content: '<p></p>',
@@ -1339,7 +1351,7 @@ const addPageToSubSection = (sec, subSec) => {
   const insertIndex = lastPage.originalIndex + 1
 
   report.value.pages.splice(insertIndex, 0, {
-    title: `${subSec.title} - Pág ${subSec.pages.length + 1}`,
+    title: `${subSec.title} - ${t('editor.pageShort')} ${subSec.pages.length + 1}`,
     sectionTitle: sec.title,
     subSectionTitle: subSec.title,
     content: '<p></p>',
@@ -1356,10 +1368,10 @@ const addPage = () => {
 
 const removePage = (index) => {
   if (report.value.pages.length <= 1) {
-    alert("O relatório precisa ter pelo menos uma página.")
+    alert(t('editor.needOnePage'))
     return
   }
-  if (confirm("Excluir esta página?")) {
+  if (confirm(t('editor.confirmDeletePage'))) {
     report.value.pages.splice(index, 1)
     if (selectedPageIndex.value >= report.value.pages.length) {
       selectedPageIndex.value = report.value.pages.length - 1
@@ -1378,10 +1390,10 @@ const handlePageOverflow = ({ keepHtml, overflowHtml }) => {
   const currentPage = report.value.pages[selectedPageIndex.value]
   currentPage.content = keepHtml
 
-  const secTitle = currentPage.sectionTitle || currentPage.title || 'Seção Principal'
+  const secTitle = currentPage.sectionTitle || currentPage.title || t('editor.mainSection')
   const subSecTitle = currentPage.subSectionTitle || ''
   const newPageIndex = selectedPageIndex.value + 1
-  const newPageTitle = `${currentPage.title || 'Página'} (Continuação)`
+  const newPageTitle = `${currentPage.title || t('editor.pageWord')} (${t('editor.continuation')})`
 
   report.value.pages.splice(newPageIndex, 0, {
     title: newPageTitle,
@@ -1418,7 +1430,7 @@ const generatePDF = async () => {
   console.log('[PDF] generatePDF called')
   
   if (!window.html2pdf) {
-    alert("A biblioteca de PDF ainda não carregou. Tente novamente em alguns segundos.")
+    alert(t('editor.pdfLibNotLoaded'))
     return
   }
   compiling.value = true
@@ -1532,7 +1544,7 @@ const generatePDF = async () => {
       secHeader.style.alignItems = 'center'
       secHeader.style.fontFamily = 'ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif'
 
-      const sTitle = page.sectionTitle || page.title || 'Seção'
+      const sTitle = page.sectionTitle || page.title || t('report.section')
 
       secHeader.innerHTML = `
         <div style="display: flex; align-items: center; gap: 6px; min-width: 0;">
@@ -1543,7 +1555,7 @@ const generatePDF = async () => {
           ${page.title && page.title !== sTitle ? `<span style="color: #6b7280; font-weight: 400;">&rsaquo; ${page.title}</span>` : ''}
         </div>
         <span style="color: #9ca3af; font-size: 10px; font-family: monospace; flex-shrink: 0; margin-left: 8px;">
-          Página ${i + 1} de ${report.value.pages.length}
+          ${t('report.pageOf', { n: i + 1, total: report.value.pages.length })}
         </span>
       `
 
@@ -1690,7 +1702,7 @@ const generatePDF = async () => {
 
     const opt = {
       margin:       20, // 20mm — mesma margem que o padding de 20mm do editor
-      filename:     `${report.value.title || 'boletim'}.pdf`,
+      filename:     `${report.value.title || 'relatorio'}.pdf`,
       image:        { type: 'jpeg', quality: 0.98 },
       html2canvas:  {
         scale: 2,
@@ -1717,7 +1729,7 @@ const generatePDF = async () => {
     console.log('[PDF] Done!')
     
   } catch (err) {
-    alert("Erro ao compilar o PDF: " + err.message)
+    alert(t('editor.errCompile', { error: err.message }))
     console.error('[PDF] Error:', err)
   } finally {
     compiling.value = false
@@ -1736,12 +1748,12 @@ const openPdfNative = async () => {
   if (!lastPdfBlob.value) return
   sharingPdf.value = true
   try {
-    const name = (report.value.title || 'boletim').replace(/[\\/:*?"<>|]+/g, '-').trim() || 'boletim'
+    const name = (report.value.title || 'relatorio').replace(/[\\/:*?"<>|]+/g, '-').trim() || 'relatorio'
     await sharePdf(lastPdfBlob.value, `${name}.pdf`)
   } catch (err) {
     // Fechar o menu de compartilhar sem escolher nada também cai aqui.
     if (!/cancel/i.test(String(err?.message || err))) {
-      alert('Não foi possível abrir o PDF: ' + (err?.message || err))
+      alert(t('editor.errOpenPdf', { error: err?.message || err }))
     }
   } finally {
     sharingPdf.value = false
@@ -1750,7 +1762,7 @@ const openPdfNative = async () => {
 
 const generateIA = async () => {
   if (!apiKey.value) {
-    alert("Por favor, configure sua API Key de IA nas Configurações do painel.")
+    alert(t('editor.configureKey'))
     return
   }
   
@@ -1773,12 +1785,12 @@ const generateIA = async () => {
     report.value.pages[selectedPageIndex.value].content = res.publishText
     
     // Atualiza o título do relatório e a descrição caso a IA tenha retornado algo útil
-    if (res.title && report.value.title === 'Boletim Sem Título') {
+    if (res.title && untitledTitles.value.includes(report.value.title)) {
        report.value.title = res.title
     }
     
   } catch (err) {
-    alert("Erro na IA: " + err.message)
+    alert(t('editor.errAi', { error: err.message }))
   } finally {
     loadingIA.value = false
   }

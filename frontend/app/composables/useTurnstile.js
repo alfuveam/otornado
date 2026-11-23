@@ -3,6 +3,7 @@
 // Chame no setup da página: monta e desmonta junto com ela.
 export const useTurnstile = (el, onError) => {
   const config = useRuntimeConfig()
+  const { t, locale } = useI18n()
   const token = ref('')
   let widgetId = null
 
@@ -16,19 +17,19 @@ export const useTurnstile = (el, onError) => {
     if (!el.value) return
     widgetId = window.turnstile.render(el.value, {
       sitekey: config.public.turnstileSiteKey,
-      language: 'pt-br',
+      language: locale.value.toLowerCase(),
       callback: (t) => { token.value = t },
       'expired-callback': () => { token.value = '' },
       'error-callback': () => {
         token.value = ''
-        onError('Não foi possível carregar a verificação de segurança. Recarregue a página.')
+        onError(t('auth.captchaLoadError'))
       }
     })
   }
 
   onMounted(() => {
     if (!config.public.turnstileSiteKey) {
-      onError('Acesso por e-mail indisponível no momento.')
+      onError(t('auth.emailUnavailable'))
       return
     }
     if (window.turnstile) return render()

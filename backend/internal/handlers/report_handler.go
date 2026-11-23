@@ -122,10 +122,10 @@ func GetReportByIDHandler(c *fiber.Ctx) error {
 	}
 
 	if report.IsBlocked {
-		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "Este boletim foi bloqueado pela moderação."})
+		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "Este relatório foi bloqueado pela moderação."})
 	}
 	if report.CreatedBy.IsBlocked && report.CreatedBy.HidePDFsWhenBlocked {
-		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "Os boletins deste autor não estão disponíveis."})
+		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "Os relatórios deste autor não estão disponíveis."})
 	}
 
 	if !report.IsPublic && !canViewPrivateReport(auth.GetOptionalUserID(c), &report) {

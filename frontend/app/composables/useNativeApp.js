@@ -2,6 +2,7 @@
 // Os plugins nativos são importados sob demanda: no site eles nem carregam.
 export const useNativeApp = () => {
   const config = useRuntimeConfig()
+  const { $i18n } = useNuxtApp()
 
   // window.Capacitor só existe no app (a ponte nativa injeta). No SSR é false.
   const isNative = import.meta.client && !!window.Capacitor?.isNativePlatform?.()
@@ -42,7 +43,7 @@ export const useNativeApp = () => {
       reader.readAsDataURL(blob)
     })
     const { uri } = await Filesystem.writeFile({ path: fileName, data, directory: Directory.Cache })
-    await Share.share({ title: fileName, url: uri, dialogTitle: 'Abrir ou salvar o PDF' })
+    await Share.share({ title: fileName, url: uri, dialogTitle: $i18n.t('native.sharePdf') })
   }
 
   // window.print() não faz nada em WebView: abre a página no navegador do

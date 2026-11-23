@@ -1,5 +1,6 @@
 <script setup>
 const props = defineProps({ title: { type: String, required: true }, subtitle: { type: String, default: '' }, rows: { type: Array, default: () => [] }, note: { type: String, default: '' }, source: { type: String, default: '' }, filename: { type: String, default: 'grafico' }, percent: Boolean })
+const { t, locale } = useI18n()
 const svg = ref(null), exporting = ref(false), error = ref('')
 function wrap(text, width) {
  const lines = []; let line = ''
@@ -23,7 +24,7 @@ const bottom = computed(() => top.value + chartRows.value.reduce((sum, row) => s
 const notes = computed(() => [...wrap(props.note, 132), ...wrap(props.source, 132)])
 const height = computed(() => bottom.value + 70 + notes.value.length * 20)
 const maximum = computed(() => props.percent ? 100 : Math.max(1, ...props.rows.map(row => row.count)))
-const formatted = value => Number(value).toLocaleString('pt-BR', { maximumFractionDigits: 1 })
+const formatted = value => Number(value).toLocaleString(locale.value, { maximumFractionDigits: 1 })
 const barWidth = row => Math.max(0, (props.percent ? row.percent : row.count) / maximum.value * 590)
 function download(blob, extension) {
  const url = URL.createObjectURL(blob), link = document.createElement('a')
@@ -50,14 +51,14 @@ async function exportImage(format) {
   const png = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'))
   if (!png) throw new Error('Falha ao gerar imagem')
   download(png, 'png')
- } catch { error.value = 'Não foi possível exportar a imagem. Tente baixar em SVG.' }
+ } catch { error.value = t('chart.exportError') }
  finally { if (url) URL.revokeObjectURL(url); exporting.value = false }
 }
 </script>
 
 <template>
  <article class="rounded-xl border bg-white p-4 sm:p-6 space-y-4">
-  <div class="flex flex-wrap items-center justify-between gap-3"><h2 class="font-semibold text-[#003366]">{{ title }}</h2><div class="flex gap-3 text-sm"><button type="button" :disabled="exporting" class="bg-[#003366] text-white rounded px-3 py-2 disabled:opacity-50" @click="exportImage('png')">Baixar PNG</button><button type="button" :disabled="exporting" class="border rounded px-3 py-2 disabled:opacity-50" @click="exportImage('svg')">Baixar SVG</button></div></div>
+  <div class="flex flex-wrap items-center justify-between gap-3"><h2 class="font-semibold text-[#003366]">{{ title }}</h2><div class="flex gap-3 text-sm"><button type="button" :disabled="exporting" class="bg-[#003366] text-white rounded px-3 py-2 disabled:opacity-50" @click="exportImage('png')">{{ $t('chart.downloadPng') }}</button><button type="button" :disabled="exporting" class="border rounded px-3 py-2 disabled:opacity-50" @click="exportImage('svg')">{{ $t('chart.downloadSvg') }}</button></div></div>
   <p v-if="error" role="alert" class="text-red-700">{{ error }}</p>
   <div class="overflow-x-auto">
    <svg ref="svg" xmlns="http://www.w3.org/2000/svg" :width="1200" :height="height" :viewBox="`0 0 1200 ${height}`" role="img" :aria-label="`${title}. ${note}`" style="width:100%;min-width:640px;height:auto;font-family:Arial,Helvetica,sans-serif">
@@ -65,7 +66,7 @@ async function exportImage(format) {
     <rect width="1200" :height="height" fill="#ffffff" />
     <text v-for="(line, i) in titleLines" :key="`title${i}`" x="40" :y="48 + i * 29" font-size="24" font-weight="700" fill="#12304a">{{ line }}</text>
     <text v-for="(line, i) in subtitleLines" :key="`subtitle${i}`" x="40" :y="58 + titleLines.length * 29 + i * 21" font-size="16" fill="#425466">{{ line }}</text>
-    <text x="430" :y="top - 12" font-size="14" fill="#425466">{{ percent ? 'Percentual entre respostas válidas (%)' : 'Número de participações' }}</text>
+    <text x="430" :y="top - 12" font-size="14" fill="#425466">{{ percent ? $t('chart.axisPercent') : $t('chart.axisCount') }}</text>
     <template v-for="tick in [0, 0.25, 0.5, 0.75, 1]" :key="tick">
      <line :x1="430 + tick * 590" :x2="430 + tick * 590" :y1="top" :y2="bottom" stroke="#dce4eb" />
      <text :x="430 + tick * 590" :y="bottom + 23" text-anchor="middle" font-size="13" fill="#425466">{{ formatted(tick * maximum) }}{{ percent ? '%' : '' }}</text>
@@ -78,6 +79,6 @@ async function exportImage(format) {
     <text v-for="(line, i) in notes" :key="`note${i}`" x="40" :y="bottom + 62 + i * 20" font-size="14" fill="#425466">{{ line }}</text>
    </svg>
   </div>
-  <details class="text-sm"><summary class="cursor-pointer text-blue-700">Ver dados em tabela</summary><table class="w-full mt-3 text-left"><caption class="sr-only">{{ title }}</caption><thead><tr class="border-b"><th scope="col" class="py-2">Categoria</th><th scope="col">Quantidade</th><th v-if="percent" scope="col">Percentual</th></tr></thead><tbody><tr v-for="(row, i) in rows" :key="i" class="border-b"><th scope="row" class="py-2 font-normal">{{ row.label }}</th><td>{{ row.count }}</td><td v-if="percent">{{ formatted(row.percent) }}%</td></tr></tbody></table></details>
+  <details class="text-sm"><summary class="cursor-pointer text-blue-700">{{ $t('chart.viewTable') }}</summary><table class="w-full mt-3 text-left"><caption class="sr-only">{{ title }}</caption><thead><tr class="border-b"><th scope="col" class="py-2">{{ $t('chart.category') }}</th><th scope="col">{{ $t('chart.count') }}</th><th v-if="percent" scope="col">{{ $t('chart.percent') }}</th></tr></thead><tbody><tr v-for="(row, i) in rows" :key="i" class="border-b"><th scope="row" class="py-2 font-normal">{{ row.label }}</th><td>{{ row.count }}</td><td v-if="percent">{{ formatted(row.percent) }}%</td></tr></tbody></table></details>
  </article>
 </template>

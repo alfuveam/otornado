@@ -1,5 +1,6 @@
 // Keep the outline derived from saved HTML so edits, undo and pagination stay in sync.
-export function getDocumentOutline(pages, query = '') {
+// `untitled` é o texto usado para cabeçalhos vazios, já traduzido por quem chama.
+export function getDocumentOutline(pages, query = '', { locale = 'pt-BR', untitled = 'Sem título' } = {}) {
   if (typeof DOMParser === 'undefined') return []
   const sections = []
   let currentSection = null
@@ -15,7 +16,7 @@ export function getDocumentOutline(pages, query = '') {
         pageIndex,
         headingIndex,
         level: heading.tagName.toLowerCase(),
-        title: heading.textContent.trim() || 'Sem título',
+        title: heading.textContent.trim() || untitled,
         subSections: [],
       }
       if (entry.level === 'h1') {
@@ -30,11 +31,11 @@ export function getDocumentOutline(pages, query = '') {
     })
   }
 
-  const search = query.trim().toLocaleLowerCase('pt-BR')
+  const search = query.trim().toLocaleLowerCase(locale)
   if (!search) return sections
   return sections.flatMap(section => {
-    if (section.title.toLocaleLowerCase('pt-BR').includes(search)) return [section]
-    const subSections = section.subSections.filter(sub => sub.title.toLocaleLowerCase('pt-BR').includes(search))
+    if (section.title.toLocaleLowerCase(locale).includes(search)) return [section]
+    const subSections = section.subSections.filter(sub => sub.title.toLocaleLowerCase(locale).includes(search))
     return subSections.length ? [{ ...section, subSections }] : []
   })
 }

@@ -3,22 +3,22 @@
     <input ref="imagePicker" class="hidden" type="file" accept="image/*" multiple @change="pickImages" />
     <!-- Toolbar (Light/NOAA Theme) -->
     <div v-if="editor" class="editor-toolbar shrink-0 flex flex-wrap items-center gap-1 bg-gray-50 p-2 border-b border-gray-200 text-gray-700 shadow-sm">
-      <div role="group" aria-label="Formatação da fonte" class="font-toolbar-group">
+      <div role="group" :aria-label="$t('richEditor.fontFormatting')" class="font-toolbar-group">
         <label class="font-size-control">
-          <span class="text-xs font-medium text-gray-500">Tamanho</span>
-          <select aria-label="Tamanho da fonte" :value="selectedFontSize" class="font-size-select" @change="changeFontSize($event.target.value)">
-            <option value="">Padrão</option>
+          <span class="text-xs font-medium text-gray-500">{{ $t('richEditor.size') }}</span>
+          <select :aria-label="$t('richEditor.fontSize')" :value="selectedFontSize" class="font-size-select" @change="changeFontSize($event.target.value)">
+            <option value="">{{ $t('richEditor.default') }}</option>
             <option v-if="selectedFontSize && !fontSizes.includes(selectedFontSize)" :value="selectedFontSize">{{ selectedFontSize }}</option>
             <option v-for="size in fontSizes" :key="size" :value="size">{{ size }}</option>
           </select>
         </label>
         <div class="h-5 w-px bg-gray-200" aria-hidden="true"></div>
-        <label class="font-color-control" title="Cor da fonte">
-          <span class="text-xs font-medium text-gray-500">Cor</span>
+        <label class="font-color-control" :title="$t('richEditor.fontColor')">
+          <span class="text-xs font-medium text-gray-500">{{ $t('richEditor.color') }}</span>
           <span class="font-color-swatch" :style="{ backgroundColor: selectedFontColor }" aria-hidden="true"></span>
-          <input type="color" aria-label="Cor da fonte" :value="selectedFontColor" @input="editor.chain().focus().setColor($event.target.value).run()" />
+          <input type="color" :aria-label="$t('richEditor.fontColor')" :value="selectedFontColor" @input="editor.chain().focus().setColor($event.target.value).run()" />
         </label>
-        <button type="button" title="Restaurar a cor padrão da fonte" aria-label="Restaurar a cor padrão da fonte" class="font-color-reset" @click="editor.chain().focus().unsetColor().run()">
+        <button type="button" :title="$t('richEditor.resetColor')" :aria-label="$t('richEditor.resetColor')" class="font-color-reset" @click="editor.chain().focus().unsetColor().run()">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 10a9 9 0 111.8 7.4M3 4v6h6" /></svg>
         </button>
       </div>
@@ -27,27 +27,27 @@
       <div class="extra-editor-tools" :class="{ 'tools-open': moreToolsOpen }">
       <button @click="editor.chain().focus().toggleStrike().run()" :class="{ 'bg-[#003366] text-white font-bold': editor.isActive('strike') }" class="px-2 py-1.5 rounded-sm hover:bg-gray-200 transition-colors line-through border border-transparent text-sm">S</button>
       <div class="h-5 w-px bg-gray-300 mx-1"></div>
-      <button type="button" title="Seção do texto (H1)" aria-label="Seção do texto (H1)" @click="editor.chain().focus().toggleHeading({ level: 1 }).run()" :class="{ 'bg-[#003366] text-white': editor.isActive('heading', { level: 1 }) }" class="px-2 py-1.5 rounded-sm hover:bg-gray-200 transition-colors font-bold border border-transparent text-sm">H1</button>
-      <button type="button" title="Subseção do texto (H2)" aria-label="Subseção do texto (H2)" @click="editor.chain().focus().toggleHeading({ level: 2 }).run()" :class="{ 'bg-[#003366] text-white': editor.isActive('heading', { level: 2 }) }" class="px-2 py-1.5 rounded-sm hover:bg-gray-200 transition-colors font-bold border border-transparent text-sm">H2</button>
+      <button type="button" :title="$t('richEditor.h1')" :aria-label="$t('richEditor.h1')" @click="editor.chain().focus().toggleHeading({ level: 1 }).run()" :class="{ 'bg-[#003366] text-white': editor.isActive('heading', { level: 1 }) }" class="px-2 py-1.5 rounded-sm hover:bg-gray-200 transition-colors font-bold border border-transparent text-sm">H1</button>
+      <button type="button" :title="$t('richEditor.h2')" :aria-label="$t('richEditor.h2')" @click="editor.chain().focus().toggleHeading({ level: 2 }).run()" :class="{ 'bg-[#003366] text-white': editor.isActive('heading', { level: 2 }) }" class="px-2 py-1.5 rounded-sm hover:bg-gray-200 transition-colors font-bold border border-transparent text-sm">H2</button>
       <div class="h-5 w-px bg-gray-300 mx-1"></div>
       <button @click="editor.chain().focus().toggleBulletList().run()" :class="{ 'bg-[#003366] text-white': editor.isActive('bulletList') }" class="px-2 py-1.5 rounded-sm hover:bg-gray-200 transition-colors border border-transparent text-sm flex items-center gap-1">
-        • Lista
+        • {{ $t('richEditor.list') }}
       </button>
       <button @click="editor.chain().focus().toggleOrderedList().run()" :class="{ 'bg-[#003366] text-white': editor.isActive('orderedList') }" class="px-2 py-1.5 rounded-sm hover:bg-gray-200 transition-colors border border-transparent text-sm flex items-center gap-1">
-        1. Lista
+        1. {{ $t('richEditor.list') }}
       </button>
       <div class="h-5 w-px bg-gray-300 mx-1"></div>
       </div>
       <button @click="addImage" class="px-2 py-1.5 rounded-sm hover:bg-gray-200 transition-colors border border-transparent flex items-center gap-1 text-sm font-medium">
         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
-        Imagem
+        {{ $t('richEditor.image') }}
       </button>
-      <button type="button" class="md:hidden px-2 text-sm" :aria-expanded="moreToolsOpen" @click="moreToolsOpen = !moreToolsOpen">{{ moreToolsOpen ? 'Menos' : 'Mais' }}</button>
-      <span class="hidden md:inline ml-2 text-xs text-gray-500">Cole ou solte uma imagem. Arraste suas bordas para redimensionar.</span>
+      <button type="button" class="md:hidden px-2 text-sm" :aria-expanded="moreToolsOpen" @click="moreToolsOpen = !moreToolsOpen">{{ moreToolsOpen ? $t('richEditor.less') : $t('richEditor.more') }}</button>
+      <span class="hidden md:inline ml-2 text-xs text-gray-500">{{ $t('richEditor.imageHint') }}</span>
     </div>
     <div v-if="editor?.isActive('image')" class="flex flex-wrap items-center gap-2 border-b border-gray-200 bg-blue-50 px-3 py-2 text-sm text-gray-700">
       <label class="flex items-center gap-2">
-        Largura da imagem
+        {{ $t('richEditor.imageWidth') }}
         <input
           type="number"
           min="24"
@@ -61,7 +61,7 @@
         px
       </label>
       <button v-for="percent in [25, 50, 75, 100]" :key="percent" type="button" class="rounded border border-blue-200 bg-white px-2 py-1 hover:bg-blue-100" @click="resizeImage(imageMaxWidth * percent / 100)">{{ percent }}%</button>
-      <span class="text-xs text-gray-500">Proporções preservadas. Porcentagem da largura do texto.</span>
+      <span class="text-xs text-gray-500">{{ $t('richEditor.imageRatio') }}</span>
     </div>
     <p v-if="imageError" role="alert" class="px-4 py-2 text-sm text-red-700 bg-red-50">{{ imageError }}</p>
 
@@ -83,7 +83,7 @@
         <div v-if="sectionTitle || pageTitle" class="border-b border-gray-200 pb-2 mb-4 flex justify-between items-center text-xs font-bold text-[#003366] uppercase tracking-wider select-none shrink-0">
           <div class="flex items-center gap-1.5 min-w-0">
             <span class="bg-blue-100 text-[#003366] px-2 py-0.5 rounded font-extrabold text-[11px] truncate">
-              {{ sectionTitle || pageTitle || 'Seção' }}
+              {{ sectionTitle || pageTitle || $t('report.section') }}
             </span>
             <span v-if="subSectionTitle" class="text-blue-700 font-bold truncate">
               &rsaquo; {{ subSectionTitle }}
@@ -92,7 +92,7 @@
               &rsaquo; {{ pageTitle }}
             </span>
           </div>
-          <span class="text-gray-400 text-[10px] font-mono shrink-0 ml-2">Página {{ pageIndex + 1 }} de {{ totalPages }}</span>
+          <span class="text-gray-400 text-[10px] font-mono shrink-0 ml-2">{{ $t('report.pageOf', { n: pageIndex + 1, total: totalPages }) }}</span>
         </div>
 
         <!-- Editor Content -->
@@ -146,6 +146,7 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['update:modelValue', 'overflow', 'merge-previous'])
+const { t } = useI18n()
 
 // Synchronize the resize view after toolbar changes and undo/redo too.
 const ResizableImage = Image.extend({
@@ -222,7 +223,7 @@ const insertImageFiles = async (files, range) => {
     targetEditor.chain().focus().insertContentAt(range, images).run()
   } catch {
     if (!targetEditor.isDestroyed && version === contentVersion && pageIndex === props.pageIndex) {
-      imageError.value = 'Não foi possível ler a imagem. Tente novamente.'
+      imageError.value = t('richEditor.imageError')
     }
   } finally {
     targetEditor.off('transaction', mapRange)

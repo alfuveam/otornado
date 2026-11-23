@@ -5,11 +5,11 @@
       <div class="max-w-6xl mx-auto flex flex-col sm:flex-row justify-between items-center gap-3">
         <div class="flex items-center gap-4 w-full sm:w-auto">
           <NuxtLink to="/" class="text-blue-200 hover:text-white flex items-center gap-1 font-bold text-sm shrink-0">
-            &larr; Voltar ao Início
+            &larr; {{ $t('report.back') }}
           </NuxtLink>
           <div class="h-5 w-px bg-blue-800 hidden sm:block"></div>
           <span class="text-xs bg-blue-900/80 text-blue-200 px-2 py-1 rounded uppercase tracking-wider font-semibold">
-            Leitura do boletim
+            {{ $t('report.reading') }}
           </span>
         </div>
 
@@ -17,12 +17,12 @@
           <button 
             @click="triggerPrint" 
             class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded text-sm font-bold uppercase transition-colors shadow flex items-center gap-2"
-            title="Imprimir ou Salvar em PDF usando o navegador"
+            :title="$t('report.printHint')"
           >
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path>
             </svg>
-            Imprimir / Salvar PDF
+            {{ $t('report.print') }}
           </button>
         </div>
       </div>
@@ -35,10 +35,10 @@
 
     <div v-else-if="error || !report" class="flex-1 max-w-4xl mx-auto px-4 py-16 w-full text-center">
       <div class="bg-red-50 text-red-700 p-6 rounded-lg border border-red-200 shadow-sm">
-        <h2 class="text-xl font-bold mb-2">Boletim Não Encontrado</h2>
-        <p class="text-sm">Não foi possível carregar o boletim solicitado. Verifique o link ou tente novamente.</p>
+        <h2 class="text-xl font-bold mb-2">{{ $t('report.notFound') }}</h2>
+        <p class="text-sm">{{ $t('report.notFoundText') }}</p>
         <NuxtLink to="/" class="inline-block mt-4 bg-[#003366] text-white px-4 py-2 rounded font-bold text-sm">
-          Voltar para a Página Inicial
+          {{ $t('auth.backHome') }}
         </NuxtLink>
       </div>
     </div>
@@ -50,11 +50,11 @@
 		<div class="report-metadata bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-8 no-print w-full box-border" :style="{ maxWidth: reportWidth }">
         <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-gray-100 pb-4 mb-4">
           <div>
-			<span class="text-xs font-bold text-gray-400 uppercase tracking-widest block mb-1">{{ documentTypeLabel }} Meteorológico Oficial</span>
-            <h1 class="text-2xl sm:text-3xl font-extrabold text-[#003366]">{{ report.title || 'Boletim Sem Título' }}</h1>
+			<span class="text-xs font-bold text-gray-400 uppercase tracking-widest block mb-1">{{ documentTypeLabel }}</span>
+            <h1 class="text-2xl sm:text-3xl font-extrabold text-[#003366]">{{ report.title || $t('home.untitled') }}</h1>
           </div>
           <div class="text-left md:text-right shrink-0">
-            <span class="text-xs text-gray-500 block">Publicado em:</span>
+            <span class="text-xs text-gray-500 block">{{ $t('report.publishedAt') }}</span>
             <span class="text-sm font-semibold text-gray-700">{{ formatDate(report.createdAt) }}</span>
           </div>
         </div>
@@ -64,11 +64,11 @@
             <svg class="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path>
             </svg>
-            <span>Autor: <strong class="text-gray-800">{{ report.createdBy?.name || 'Sistema O tornado' }}</strong></span>
+            <i18n-t keypath="report.author" tag="span" scope="global"><template #name><strong class="text-gray-800">{{ report.createdBy?.name || $t('report.system') }}</strong></template></i18n-t>
           </div>
           <div class="flex items-center gap-2">
             <span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold">
-              {{ displayPages.length }} {{ displayPages.length === 1 ? 'Página' : 'Páginas' }}
+              {{ $t('report.pageCount', displayPages.length) }}
             </span>
           </div>
         </div>
@@ -86,7 +86,7 @@
           <div class="report-section-heading text-xs font-bold text-[#003366] uppercase tracking-wider mb-4 pb-2 border-b border-gray-200 flex justify-between items-center select-none">
             <div class="flex items-center gap-1.5 min-w-0">
               <span class="bg-blue-100 text-[#003366] px-2 py-0.5 rounded font-extrabold text-[11px] truncate">
-                {{ page.sectionTitle || page.title || 'Seção' }}
+                {{ page.sectionTitle || page.title || $t('report.section') }}
               </span>
               <span v-if="page.subSectionTitle" class="text-blue-700 font-bold truncate">
                 &rsaquo; {{ page.subSectionTitle }}
@@ -95,7 +95,7 @@
                 &rsaquo; {{ page.title }}
               </span>
             </div>
-            <span class="text-gray-400 text-[10px] font-mono shrink-0 ml-2">Página {{ index + 1 }} de {{ displayPages.length }}</span>
+            <span class="text-gray-400 text-[10px] font-mono shrink-0 ml-2">{{ $t('report.pageOf', { n: index + 1, total: displayPages.length }) }}</span>
           </div>
 
           <!-- Page Content (Rich HTML) -->
@@ -117,6 +117,7 @@ import { useRoute } from 'vue-router'
 definePageMeta({ layout: false })
 
 const route = useRoute()
+const { t, locale } = useI18n()
 const config = useRuntimeConfig()
 const baseURL = import.meta.server ? (config.apiBaseUrl || config.public.apiBaseUrl) : config.public.apiBaseUrl
 
@@ -134,8 +135,8 @@ const displayPages = computed(() => {
     return report.value.pages
   }
   // Fallback for reports created without structured pages array
-  const text = report.value.publishText || report.value.description || '<p>Sem conteúdo registrado neste boletim.</p>'
-  return [{ id: 'default-page', title: 'Conteúdo Principal', content: text, pageOrder: 0 }]
+  const text = report.value.publishText || report.value.description || `<p>${t('report.noContent')}</p>`
+  return [{ id: 'default-page', title: t('report.mainContent'), content: text, pageOrder: 0 }]
 })
 
 const reportWidth = computed(() => `${report.value?.paperWidthMm || 210}mm`)
@@ -151,7 +152,7 @@ useHead({
     innerHTML: computed(() => `@page { size: ${report.value?.paperWidthMm || 210}mm ${report.value?.paperHeightMm || 297}mm; margin: 0; }`)
   }]
 })
-const documentTypeLabel = computed(() => ({ boletim: 'Boletim', relatorio: 'Relatório', alerta: 'Alerta' })[report.value?.documentType] || 'Boletim')
+const documentTypeLabel = computed(() => t(`report.kind.${['boletim', 'relatorio', 'alerta'].includes(report.value?.documentType) ? report.value.documentType : 'boletim'}`))
 
 const { isNative, openInBrowser } = useNativeApp()
 
@@ -169,7 +170,7 @@ const formatDate = (dateString) => {
   const date = new Date(isoStr)
   if (isNaN(date.getTime())) return ''
   try {
-    return new Intl.DateTimeFormat('pt-BR', {
+    return new Intl.DateTimeFormat(locale.value, {
       timeZone: 'America/Sao_Paulo',
       day: '2-digit', month: '2-digit', year: 'numeric',
       hour: '2-digit', minute: '2-digit'
