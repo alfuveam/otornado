@@ -159,10 +159,11 @@
               class="tree-children ml-[7px] pl-4 border-l border-gray-300 my-1 space-y-2 relative"
             >
               <HeadingOutline :headings="sec.headings" @select="selectHeading" />
+              <!-- Filhos na ordem do documento: sub-seções e páginas soltas intercaladas -->
+              <template v-for="{ key, subSec, subIdx, page } in sec.items" :key="key">
               <!-- Level 2: Sub-sections -->
               <div 
-                v-for="(subSec, subIdx) in sec.subSections" 
-                :key="subIdx"
+                v-if="subSec"
                 class="tree-sub-node relative"
               >
                 <!-- Horizontal connector from main section -->
@@ -238,7 +239,14 @@
                     <span class="w-3.5 h-3.5 rounded-full bg-[#659e6c] text-white flex items-center justify-center font-bold text-[9px] shrink-0">+</span>
                     
                     <div class="flex items-center gap-1.5 min-w-0 flex-1 ml-1">
-                      <span class="truncate">{{ page.title || `Página ${page.originalIndex + 1}` }}</span>
+                      <input
+                    v-model="report.pages[page.originalIndex].title"
+                    :placeholder="`Página ${page.originalIndex + 1}`"
+                    aria-label="Título da página"
+                    @mousedown.stop
+                    @dragstart.stop
+                    class="bg-transparent border-none text-xs focus:outline-none focus:bg-white focus:ring-1 focus:ring-blue-400 px-1 rounded truncate w-full"
+                  />
                     </div>
 
                     <div class="flex items-center gap-0.5 page-actions opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100 transition-opacity shrink-0 text-xs">
@@ -252,8 +260,7 @@
 
               <!-- Pages directly under Main Section -->
               <div 
-                v-for="page in sec.directPages" 
-                :key="page.originalIndex"
+                v-else
                 draggable="true"
                 @dragstart.stop="onDragStart($event, { type: 'page', pageIndex: page.originalIndex })"
                 @dragover.prevent.stop="onDragOver($event, { type: 'page', pageIndex: page.originalIndex })"
@@ -272,7 +279,14 @@
                 <span class="w-3.5 h-3.5 rounded-full bg-[#659e6c] text-white flex items-center justify-center font-bold text-[9px] shrink-0">+</span>
                 
                 <div class="flex items-center gap-1.5 min-w-0 flex-1 ml-1">
-                  <span class="truncate">{{ page.title || `Página ${page.originalIndex + 1}` }}</span>
+                  <input
+                    v-model="report.pages[page.originalIndex].title"
+                    :placeholder="`Página ${page.originalIndex + 1}`"
+                    aria-label="Título da página"
+                    @mousedown.stop
+                    @dragstart.stop
+                    class="bg-transparent border-none text-xs focus:outline-none focus:bg-white focus:ring-1 focus:ring-blue-400 px-1 rounded truncate w-full"
+                  />
                 </div>
 
                 <div class="flex items-center gap-0.5 page-actions opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100 transition-opacity shrink-0 text-xs">
@@ -281,6 +295,7 @@
                   <button aria-label="Excluir página" @click.stop="removePage(page.originalIndex)" class="p-0.5 text-red-400 hover:text-red-600 font-bold">&times;</button>
                 </div>
               </div>
+              </template>
             </div>
           </div>
 
@@ -310,7 +325,12 @@
                 </span>
                 &rsaquo;
               </span>
-              {{ report.pages[selectedPageIndex].title || 'Sem Título' }}
+              <input
+                v-model="report.pages[selectedPageIndex].title"
+                placeholder="Sem Título"
+                aria-label="Título da página"
+                class="bg-transparent border-none uppercase font-bold text-gray-600 focus:outline-none focus:bg-white focus:ring-1 focus:ring-blue-400 px-1 rounded min-w-0"
+              />
             </h2>
             <button @click="generateIA" :disabled="loadingIA" class="bg-[#B30000] hover:bg-red-800 text-white px-3 py-1.5 rounded-sm text-xs font-bold disabled:opacity-50 transition-colors shadow flex items-center gap-2 uppercase">
               <svg v-if="loadingIA" class="animate-spin h-3 w-3" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
@@ -1211,6 +1231,12 @@ const sectionTree = computed(() => {
 
   // Derive titles inside their actual section/subsection, preserving page destinations.
   for (const section of tree) {
+    // A barra lateral segue a ordem real das páginas (a mesma do PDF), em vez
+    // de listar sempre as sub-seções antes das páginas soltas da seção.
+    section.items = [
+      ...section.subSections.map((subSec, subIdx) => ({ key: `sub-${subIdx}`, subSec, subIdx, order: subSec.pages[0].originalIndex })),
+      ...section.directPages.map(page => ({ key: `page-${page.originalIndex}`, page, order: page.originalIndex }))
+    ].sort((a, b) => a.order - b.order)
     section.headings = getDocumentOutline(section.directPages, pageSearchQuery.value)
     for (const subSection of section.subSections) {
       subSection.headings = getDocumentOutline(subSection.pages, pageSearchQuery.value)

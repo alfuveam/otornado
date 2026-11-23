@@ -158,6 +158,14 @@ const ResizableImage = Image.extend({
       view.update = (node, ...args) => {
         if (!update(node, ...args)) return false
         const image = view.dom.querySelector('img')
+        // O node view do TipTap aceita qualquer imagem sem trocar o src; ao
+        // mudar de página (setContent) ele reaproveita o <img> anterior e a
+        // foto da página nova aparece igual à da antiga.
+        for (const attr of ['src', 'alt', 'title']) {
+          const value = node.attrs[attr]
+          if (value == null) image.removeAttribute(attr)
+          else if (image.getAttribute(attr) !== value) image.setAttribute(attr, value)
+        }
         image.style.width = node.attrs.width ? `${node.attrs.width}px` : ''
         image.style.height = 'auto'
         return true
