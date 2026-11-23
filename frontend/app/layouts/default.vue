@@ -56,17 +56,11 @@
     <footer class="bg-[#002244] text-blue-200 py-6 text-xs mt-auto no-print">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-3">
         <p>&copy; 2026 O tornado.</p>
-        <label class="flex items-center gap-2">
+        <div class="flex items-center gap-2">
           <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 5h12M9 3v2m1.048 9.5A18.022 18.022 0 016.412 9m6.088 9h7M11 21l5-10 5 10M12.751 5C11.783 10.77 8.07 15.61 3 18.129"></path></svg>
           <span>{{ $t('footer.language') }}</span>
-          <select
-            :value="locale"
-            class="bg-[#003366] text-white border border-blue-400/40 rounded px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-yellow-500"
-            @change="setLocale($event.target.value)"
-          >
-            <option v-for="l in locales" :key="l.code" :value="l.code">{{ l.name }}</option>
-          </select>
-        </label>
+          <LanguageSelect :label="$t('footer.language')" />
+        </div>
       </div>
     </footer>
 
@@ -76,7 +70,6 @@
 
 <script setup>
 const router = useRouter()
-const { locale, locales, setLocale } = useI18n()
 const { isAuthenticated, canModerate, loginWithGoogle, logout, fetchUser } = useAuth()
 
 // Tenta buscar o usuário no cliente caso o token já exista
