@@ -51,16 +51,16 @@
         <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-gray-100 pb-4 mb-4">
           <div>
 			<span class="text-xs font-bold text-gray-400 uppercase tracking-widest block mb-1">{{ documentTypeLabel }}</span>
-            <h1 class="text-2xl sm:text-3xl font-extrabold text-[#003366]">{{ version.title || $t('home.untitled') }}</h1>
-            <div v-if="versionLanguages.length > 1" class="mt-2 flex flex-wrap gap-1" role="group" :aria-label="$t('docLanguage.label')">
+            <h1 class="text-2xl sm:text-3xl font-extrabold text-[#003366]">{{ version.title || dt('home.untitled') }}</h1>
+            <div v-if="versionLanguages.length > 1" class="mt-2 flex flex-wrap gap-1" role="group" :aria-label="dt('docLanguage.label')">
               <button v-for="code in versionLanguages" :key="code" type="button" @click="chosenLanguage = code" :aria-pressed="code === shownLanguage" :lang="code"
                 :class="['px-2 py-0.5 rounded text-xs font-bold border', code === shownLanguage ? 'bg-[#003366] text-white border-[#003366]' : 'bg-white text-[#003366] border-gray-300 hover:bg-gray-50']">
-                {{ $t(`docLanguage.names.${documentLanguageInfo(code).key}`) }}
+                {{ dt(`docLanguage.names.${documentLanguageInfo(code).key}`) }}
               </button>
             </div>
           </div>
           <div class="text-left md:text-right shrink-0">
-            <span class="text-xs text-gray-500 block">{{ $t('report.publishedAt') }}</span>
+            <span class="text-xs text-gray-500 block">{{ dt('report.publishedAt') }}</span>
             <span class="text-sm font-semibold text-gray-700">{{ formatDate(report.createdAt) }}</span>
           </div>
         </div>
@@ -70,11 +70,11 @@
             <svg class="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path>
             </svg>
-            <i18n-t keypath="report.author" tag="span" scope="global"><template #name><strong class="text-gray-800">{{ report.createdBy?.name || $t('report.system') }}</strong></template></i18n-t>
+            <i18n-t keypath="report.author" tag="span" scope="global" :locale="shownLanguage"><template #name><strong class="text-gray-800">{{ report.createdBy?.name || dt('report.system') }}</strong></template></i18n-t>
           </div>
           <div class="flex items-center gap-2">
             <span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold">
-              {{ $t('report.pageCount', displayPages.length) }}
+              {{ dt('report.pageCount', displayPages.length) }}
             </span>
           </div>
         </div>
@@ -92,7 +92,7 @@
           <div class="report-section-heading text-xs font-bold text-[#003366] uppercase tracking-wider mb-4 pb-2 border-b border-gray-200 flex justify-between items-center select-none">
             <div class="flex items-center gap-1.5 min-w-0">
               <span class="bg-blue-100 text-[#003366] px-2 py-0.5 rounded font-extrabold text-[11px] truncate">
-                {{ page.sectionTitle || page.title || $t('report.section') }}
+                {{ page.sectionTitle || page.title || dt('report.section') }}
               </span>
               <span v-if="page.subSectionTitle" class="text-blue-700 font-bold truncate">
                 &rsaquo; {{ page.subSectionTitle }}
@@ -101,7 +101,7 @@
                 &rsaquo; {{ page.title }}
               </span>
             </div>
-            <span class="text-gray-400 text-[10px] font-mono shrink-0 ml-2">{{ $t('report.pageOf', { n: index + 1, total: displayPages.length }) }}</span>
+            <span class="text-gray-400 text-[10px] font-mono shrink-0 ml-2">{{ dt('report.pageOf', { n: index + 1, total: displayPages.length }) }}</span>
           </div>
 
           <!-- Page Content (Rich HTML) -->
@@ -125,6 +125,7 @@ definePageMeta({ layout: false })
 
 const route = useRoute()
 const { t, locale } = useI18n()
+const { $i18n } = useNuxtApp()
 const config = useRuntimeConfig()
 const baseURL = import.meta.server ? (config.apiBaseUrl || config.public.apiBaseUrl) : config.public.apiBaseUrl
 
@@ -143,14 +144,22 @@ const versionLanguages = computed(() => report.value ? documentVersionLanguages(
 const shownLanguage = computed(() => pickDocumentLanguage(report.value, chosenLanguage.value || locale.value))
 const version = computed(() => documentVersion(report.value, shownLanguage.value))
 
+// Os textos do cartão e das páginas seguem o idioma da versão exibida, não o
+// da interface. As mensagens dos idiomas são carregadas sob demanda, então as
+// das versões existentes são carregadas antes de renderizar (SSR e hidratação).
+if (report.value) {
+  await Promise.all(versionLanguages.value.map(code => $i18n.loadLocaleMessages(code).catch(() => {})))
+}
+const dt = (key, arg) => t(key, arg ?? {}, { locale: shownLanguage.value })
+
 const displayPages = computed(() => {
   if (!report.value) return []
   if (version.value.pages.length > 0) {
     return version.value.pages
   }
   // Fallback for reports created without structured pages array
-  const text = report.value.publishText || report.value.description || `<p>${t('report.noContent')}</p>`
-  return [{ id: 'default-page', title: t('report.mainContent'), content: text, pageOrder: 0 }]
+  const text = report.value.publishText || report.value.description || `<p>${dt('report.noContent')}</p>`
+  return [{ id: 'default-page', title: dt('report.mainContent'), content: text, pageOrder: 0 }]
 })
 
 const reportWidth = computed(() => `${report.value?.paperWidthMm || 210}mm`)
@@ -166,7 +175,7 @@ useHead({
     innerHTML: computed(() => `@page { size: ${report.value?.paperWidthMm || 210}mm ${report.value?.paperHeightMm || 297}mm; margin: 0; }`)
   }]
 })
-const documentTypeLabel = computed(() => t(`report.kind.${['boletim', 'relatorio', 'alerta'].includes(report.value?.documentType) ? report.value.documentType : 'boletim'}`))
+const documentTypeLabel = computed(() => dt(`report.kind.${['boletim', 'relatorio', 'alerta'].includes(report.value?.documentType) ? report.value.documentType : 'boletim'}`))
 
 const { isNative, openInBrowser } = useNativeApp()
 
@@ -184,7 +193,7 @@ const formatDate = (dateString) => {
   const date = new Date(isoStr)
   if (isNaN(date.getTime())) return ''
   try {
-    return new Intl.DateTimeFormat(locale.value, {
+    return new Intl.DateTimeFormat(shownLanguage.value, {
       timeZone: 'America/Sao_Paulo',
       day: '2-digit', month: '2-digit', year: 'numeric',
       hour: '2-digit', minute: '2-digit'
