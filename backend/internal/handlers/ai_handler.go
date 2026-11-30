@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"otornado-backend/internal/models"
 	"otornado-backend/internal/services/ai"
 
 	"github.com/gofiber/fiber/v2"
@@ -19,6 +20,8 @@ type ImproveRequest struct {
 	Text         string `json:"text"`
 	Prompt       string `json:"prompt"`
 	SystemPrompt string `json:"systemPrompt"`
+	// Language of the document (pt-BR, en or es); the result is written in it.
+	Language string `json:"language"`
 }
 
 type ImproveResponse struct {
@@ -41,6 +44,9 @@ func ImproveContentHandler(c *fiber.Ctx) error {
 	systemPrompt := "You are a helpful AI assistant. Your task is to process the following text according to the user's prompt. Do NOT wrap the result in JSON or markdown code blocks unless requested. Just return the processed text."
 	if req.SystemPrompt != "" {
 		systemPrompt = fmt.Sprintf("%s\n\nActive Skill Instructions:\n%s", systemPrompt, req.SystemPrompt)
+	}
+	if instruction := models.LanguageInstruction(req.Language); instruction != "" {
+		systemPrompt = fmt.Sprintf("%s\n\n%s", systemPrompt, instruction)
 	}
 	userContent := fmt.Sprintf("User Prompt: %s\n\nText to process:\n%s", req.Prompt, req.Text)
 

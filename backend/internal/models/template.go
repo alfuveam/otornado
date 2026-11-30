@@ -7,6 +7,8 @@ type TemplateSkill struct {
 	ID         string `json:"id"`
 	Name       string `json:"name"`
 	PromptText string `json:"promptText"`
+	// Language limits the skill to one language version; empty means all.
+	Language string `json:"language,omitempty"`
 }
 
 // Template is a reusable, public document pattern. Its pages are stored as a
@@ -21,9 +23,12 @@ type Template struct {
 	CreatedBy      User            `gorm:"foreignKey:CreatedByID" json:"createdBy"`
 	Pages          []ReportPage    `gorm:"type:jsonb;serializer:json" json:"pages"`
 	Skills         []TemplateSkill `gorm:"type:jsonb;serializer:json" json:"skills"`
+	Translations   Translations    `gorm:"type:jsonb;serializer:json" json:"translations"`
 	DocumentType   string          `gorm:"default:'boletim'" json:"documentType"`
-	PaperWidthMM   float64         `gorm:"default:210" json:"paperWidthMm"`
-	PaperHeightMM  float64         `gorm:"default:297" json:"paperHeightMm"`
+	// Language is the language the model is written in (pt-BR, en or es).
+	Language      string  `gorm:"type:varchar(10);not null;default:'pt-BR';index" json:"language"`
+	PaperWidthMM  float64 `gorm:"default:210" json:"paperWidthMm"`
+	PaperHeightMM float64 `gorm:"default:297" json:"paperHeightMm"`
 	// Version is the number of the currently published TemplateVersion.
 	Version   int       `gorm:"not null;default:1" json:"version"`
 	CreatedAt time.Time `json:"createdAt"`
@@ -35,6 +40,8 @@ type CreateTemplateRequest struct {
 	Title       string          `json:"title"`
 	Description string          `json:"description"`
 	Skills      []TemplateSkill `json:"skills"`
+	// Language is optional; when empty the source report's language is used.
+	Language string `json:"language"`
 }
 
 // TemplateVersion is an immutable snapshot of a template. A new one is stored
@@ -49,7 +56,9 @@ type TemplateVersion struct {
 	Note          string          `json:"note"`
 	Pages         []ReportPage    `gorm:"type:jsonb;serializer:json" json:"pages"`
 	Skills        []TemplateSkill `gorm:"type:jsonb;serializer:json" json:"skills"`
+	Translations  Translations    `gorm:"type:jsonb;serializer:json" json:"translations"`
 	DocumentType  string          `json:"documentType"`
+	Language      string          `gorm:"type:varchar(10);not null;default:'pt-BR'" json:"language"`
 	PaperWidthMM  float64         `json:"paperWidthMm"`
 	PaperHeightMM float64         `json:"paperHeightMm"`
 	CreatedByID   string          `gorm:"type:uuid" json:"createdById"`
@@ -65,6 +74,9 @@ type UpdateTemplateRequest struct {
 	// Skills is optional: nil keeps the current skills (publishing from the
 	// editor only touches the document content).
 	Skills *[]TemplateSkill `json:"skills"`
+	// Language is optional: empty keeps the current language, or takes the
+	// final text's language when ReportID is supplied.
+	Language string `json:"language"`
 	// Note is an optional description of what changed in this version.
 	Note string `json:"note"`
 	// ReportID is optional. When supplied, the model's document content and

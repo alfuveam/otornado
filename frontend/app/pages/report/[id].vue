@@ -44,14 +44,20 @@
     </div>
 
     <!-- Main Report Body (HTML Rendered) -->
-    <main v-else class="report-body flex-1 flex flex-col items-center w-full px-4 py-8">
+    <main v-else :lang="shownLanguage" class="report-body flex-1 flex flex-col items-center w-full px-4 py-8">
       
       <!-- Document Header Metadata Card -->
 		<div class="report-metadata bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-8 no-print w-full box-border" :style="{ maxWidth: reportWidth }">
         <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-gray-100 pb-4 mb-4">
           <div>
 			<span class="text-xs font-bold text-gray-400 uppercase tracking-widest block mb-1">{{ documentTypeLabel }}</span>
-            <h1 class="text-2xl sm:text-3xl font-extrabold text-[#003366]">{{ report.title || $t('home.untitled') }}</h1>
+            <h1 class="text-2xl sm:text-3xl font-extrabold text-[#003366]">{{ version.title || $t('home.untitled') }}</h1>
+            <div v-if="versionLanguages.length > 1" class="mt-2 flex flex-wrap gap-1" role="group" :aria-label="$t('docLanguage.label')">
+              <button v-for="code in versionLanguages" :key="code" type="button" @click="chosenLanguage = code" :aria-pressed="code === shownLanguage" :lang="code"
+                :class="['px-2 py-0.5 rounded text-xs font-bold border', code === shownLanguage ? 'bg-[#003366] text-white border-[#003366]' : 'bg-white text-[#003366] border-gray-300 hover:bg-gray-50']">
+                {{ $t(`docLanguage.names.${documentLanguageInfo(code).key}`) }}
+              </button>
+            </div>
           </div>
           <div class="text-left md:text-right shrink-0">
             <span class="text-xs text-gray-500 block">{{ $t('report.publishedAt') }}</span>
@@ -111,8 +117,9 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
+import { documentLanguageInfo, documentVersion, documentVersionLanguages, pickDocumentLanguage } from '~/utils/documentLanguages'
 
 definePageMeta({ layout: false })
 
@@ -129,10 +136,17 @@ const { data: report, pending, error } = await useFetch(`/reports/${route.params
   headers: token.value ? { Authorization: `Bearer ${token.value}` } : {}
 })
 
+// Versão exibida: a escolhida nos botões, senão a do idioma da interface (se
+// existir), senão a principal.
+const chosenLanguage = ref(null)
+const versionLanguages = computed(() => report.value ? documentVersionLanguages(report.value) : [])
+const shownLanguage = computed(() => pickDocumentLanguage(report.value, chosenLanguage.value || locale.value))
+const version = computed(() => documentVersion(report.value, shownLanguage.value))
+
 const displayPages = computed(() => {
   if (!report.value) return []
-  if (report.value.pages && report.value.pages.length > 0) {
-    return report.value.pages
+  if (version.value.pages.length > 0) {
+    return version.value.pages
   }
   // Fallback for reports created without structured pages array
   const text = report.value.publishText || report.value.description || `<p>${t('report.noContent')}</p>`

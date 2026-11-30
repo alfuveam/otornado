@@ -8,6 +8,8 @@ type GenerateRequest struct {
 	Model    string `json:"model"`
 	Text     string `json:"text"`
 	Image    string `json:"image"` // base64
+	// Language of the document (pt-BR, en or es); the AI writes in it.
+	Language string `json:"language"`
 }
 
 type GenerateResponse struct {
@@ -33,8 +35,11 @@ type Report struct {
 	// as the model's next version. Only set by the server.
 	EditingTemplateID *string `gorm:"type:uuid;index" json:"editingTemplateId"`
 	DocumentType      string  `gorm:"default:'boletim'" json:"documentType"`
-	PaperWidthMM      float64 `gorm:"default:210" json:"paperWidthMm"`
-	PaperHeightMM     float64 `gorm:"default:297" json:"paperHeightMm"`
+	// Language is the language the document is written in (pt-BR, en or es),
+	// independent of the interface language of whoever opens it.
+	Language      string  `gorm:"type:varchar(10);not null;default:'pt-BR'" json:"language"`
+	PaperWidthMM  float64 `gorm:"default:210" json:"paperWidthMm"`
+	PaperHeightMM float64 `gorm:"default:297" json:"paperHeightMm"`
 
 	CreatedByID string `gorm:"type:uuid" json:"createdById"`
 	CreatedBy   User   `gorm:"foreignKey:CreatedByID" json:"createdBy"`
@@ -42,6 +47,8 @@ type Report struct {
 	Editors      []User          `gorm:"many2many:report_editors;" json:"editors"`
 	Pages        []ReportPage    `gorm:"foreignKey:ReportID;constraint:OnDelete:CASCADE;" json:"pages"`
 	CustomSkills []TemplateSkill `gorm:"column:custom_skills;type:jsonb;serializer:json" json:"customSkills"`
+	// Translations holds the title/description of every language version.
+	Translations Translations `gorm:"type:jsonb;serializer:json" json:"translations"`
 
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`

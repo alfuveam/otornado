@@ -39,8 +39,8 @@
         >
           <div class="bg-gray-50 px-4 py-3 border-b border-gray-200">
             <span class="text-xs font-bold text-gray-500 uppercase">{{ formatDate(report.createdAt) }}</span>
-            <h3 class="font-bold text-[#003366] mt-1 line-clamp-2 group-hover:underline" :title="report.title">
-              {{ report.title || $t('home.untitled') }}
+            <h3 class="font-bold text-[#003366] mt-1 line-clamp-2 group-hover:underline" :title="shownVersion(report).title">
+              {{ shownVersion(report).title || $t('home.untitled') }}
             </h3>
           </div>
 
@@ -81,8 +81,11 @@
 </template>
 
 <script setup>
+import { documentVersion, pickDocumentLanguage } from '~/utils/documentLanguages'
 const config = useRuntimeConfig()
 const { locale } = useI18n()
+// Cada relatório aparece na versão do idioma da interface, quando existe.
+const shownVersion = (report) => documentVersion(report, pickDocumentLanguage(report, locale.value))
 const baseURL = import.meta.server ? (config.apiBaseUrl || config.public.apiBaseUrl) : config.public.apiBaseUrl
 
 const searchInput = ref('')
@@ -107,8 +110,9 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
 
 const getReportPreview = (report) => {
   if (!report) return ''
-  if (report.pages && report.pages.length > 0 && report.pages[0] && report.pages[0].content) {
-    return report.pages[0].content
+  const pages = shownVersion(report).pages
+  if (pages.length > 0 && pages[0].content) {
+    return pages[0].content
   }
   return report.publishText || report.description || ''
 }

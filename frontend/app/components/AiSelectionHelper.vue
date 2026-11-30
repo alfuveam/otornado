@@ -114,6 +114,11 @@ const props = defineProps({
   skills: {
     type: Array,
     default: () => []
+  },
+  // Idioma do documento (pt-BR, en, es): a IA responde nele.
+  language: {
+    type: String,
+    default: ''
   }
 })
 
@@ -263,6 +268,7 @@ const improveContent = async () => {
         text: selectedText.value,
         prompt: prompt.value,
         systemPrompt: activeSkillsPrompt,
+        language: props.language || undefined,
         ...aiRequestAuth()
       }
     })

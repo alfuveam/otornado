@@ -17,6 +17,16 @@ export default {
   footer: {
     language: 'Idioma'
   },
+  docLanguage: {
+    label: 'Idioma do documento',
+    hint: 'Versão do documento em edição: cada idioma tem título e páginas próprios',
+    filterLabel: 'Idioma dos modelos',
+    all: 'Todos os idiomas',
+    templateHint: 'Versões incluídas no modelo: {languages}.',
+    newVersion: 'nova versão',
+    createVersion: 'Ainda não existe a versão em {language}.\n\nOK: copiar o texto de {from} como ponto de partida para traduzir.\nCancelar: começar a versão em branco.',
+    names: { ptBR: 'Português', en: 'Inglês', es: 'Espanhol' }
+  },
   common: {
     pageN: 'Página {n}',
     pages: '{n} página | {n} páginas',

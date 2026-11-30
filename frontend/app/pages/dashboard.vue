@@ -52,7 +52,10 @@
           <tbody>
             <tr v-for="r in filteredReports" :key="r.id" class="border-b border-gray-100 hover:bg-gray-50">
               <td class="px-6 py-3 whitespace-nowrap">{{ formatDate(r.createdAt) }}</td>
-              <td class="px-6 py-3 font-medium text-gray-900">{{ r.title || $t('common.untitled') }}</td>
+              <td class="px-6 py-3 font-medium text-gray-900">
+                <span v-for="code in documentVersionLanguages(r)" :key="code" class="mr-1 px-1.5 py-0.5 bg-sky-100 text-sky-800 rounded text-[11px] font-bold align-middle" :title="langName(code)">{{ langInfo(code).short }}</span>
+                <span class="ml-1">{{ shownVersion(r).title || $t('common.untitled') }}</span>
+              </td>
 		      <td class="px-6 py-3 text-center">
 		        <span v-if="r.isTemplate" class="px-2 py-1 bg-violet-100 text-violet-800 rounded text-xs font-bold">{{ $t('dashboard.typeTemplate') }}</span>
 		        <span v-else class="px-2 py-1 bg-blue-100 text-blue-800 rounded text-xs font-bold">{{ $t('dashboard.typeFinal') }}</span>
@@ -78,8 +81,12 @@
         <h3 class="text-lg font-bold text-[#003366]">{{ $t('dashboard.tabTemplates') }}</h3>
         <p class="text-sm text-gray-600 mt-1">{{ $t('dashboard.templatesIntro') }}</p>
       </div>
-      <form @submit.prevent="fetchTemplates" class="flex gap-2 mb-6">
+      <form @submit.prevent="fetchTemplates" class="flex flex-wrap sm:flex-nowrap gap-2 mb-6">
         <input v-model="templateQuery" type="search" :placeholder="$t('dashboard.templateSearchPlaceholder')" class="flex-1 min-w-0 rounded border border-gray-300 bg-white text-gray-900 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+        <select v-model="templateLanguage" @change="fetchTemplates" :aria-label="$t('docLanguage.filterLabel')" :title="$t('docLanguage.filterLabel')" class="rounded border border-gray-300 bg-white text-gray-900 px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+          <option value="">{{ $t('docLanguage.all') }}</option>
+          <option v-for="lang in DOCUMENT_LANGUAGES" :key="lang.code" :value="lang.code">{{ $t(`docLanguage.names.${lang.key}`) }}</option>
+        </select>
         <button class="bg-[#003366] hover:bg-[#002244] text-white px-4 py-2 rounded font-bold text-sm">{{ $t('common.search') }}</button>
       </form>
       <div v-if="templatesPending" class="flex justify-center py-12"><div class="animate-spin h-8 w-8 border-4 border-[#003366] border-t-transparent rounded-full"></div></div>
@@ -89,10 +96,13 @@
         <article v-for="template in templates" :key="template.id" class="bg-white border border-gray-200 rounded-lg shadow-sm p-5 flex flex-col gap-3">
 			<div>
 			  <div class="flex items-start justify-between gap-2">
-				<h4 class="font-bold text-[#003366] text-lg">{{ template.title }}</h4>
-				<span class="shrink-0 px-1.5 py-0.5 bg-gray-100 text-gray-700 rounded text-[11px] font-bold" :title="$t('dashboard.publishedVersion')">v{{ template.version || 1 }}</span>
+				<h4 class="font-bold text-[#003366] text-lg" :lang="shownVersion(template).language">{{ shownVersion(template).title }}</h4>
+				<div class="shrink-0 flex gap-1">
+				  <span v-for="code in documentVersionLanguages(template)" :key="code" class="px-1.5 py-0.5 bg-sky-100 text-sky-800 rounded text-[11px] font-bold" :title="langName(code)">{{ langInfo(code).short }}</span>
+				  <span class="px-1.5 py-0.5 bg-gray-100 text-gray-700 rounded text-[11px] font-bold" :title="$t('dashboard.publishedVersion')">v{{ template.version || 1 }}</span>
+				</div>
 			  </div>
-			  <p class="text-sm text-gray-600 mt-1 whitespace-pre-line">{{ template.description || $t('dashboard.templateNoDescription') }}</p>
+			  <p class="text-sm text-gray-600 mt-1 whitespace-pre-line" :lang="shownVersion(template).language">{{ shownVersion(template).description || $t('dashboard.templateNoDescription') }}</p>
 			  
 			  <!-- Badges de Skills -->
 			  <div v-if="template.skills && template.skills.length > 0" class="mt-2.5 flex flex-wrap gap-1">
@@ -101,7 +111,7 @@
 				</span>
 			  </div>
 			</div>
-          <div class="text-xs text-gray-500 mt-auto">{{ $t('dashboard.templateBy', { name: template.createdBy?.name || $t('dashboard.community') }) }} · {{ $t('common.pages', template.pages?.length || 0) }}</div>
+          <div class="text-xs text-gray-500 mt-auto">{{ $t('dashboard.templateBy', { name: template.createdBy?.name || $t('dashboard.community') }) }} · {{ $t('common.pages', shownVersion(template).pages.length) }}</div>
 		  <button @click="useTemplate(template)" :disabled="creatingTemplate === template.id" class="bg-[#003366] hover:bg-[#002244] disabled:opacity-60 text-white px-3 py-2 rounded font-bold text-xs uppercase">{{ creatingTemplate === template.id ? $t('dashboard.creating') : $t('dashboard.useTemplate') }}</button>
 		  <div v-if="template.createdById === user?.id" class="flex flex-wrap gap-x-3 gap-y-1 text-xs font-bold">
 			<button @click="openTemplateEditor(template)" :disabled="openingTemplate === template.id" class="text-blue-600 hover:underline disabled:opacity-60">{{ openingTemplate === template.id ? $t('dashboard.opening') : $t('dashboard.editTemplate') }}</button>
@@ -136,6 +146,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import SettingsModal from '~/components/SettingsModal.vue'
 import TemplateHistoryModal from '~/components/TemplateHistoryModal.vue'
+import { DOCUMENT_LANGUAGES, documentLanguageInfo, documentVersion, documentVersionLanguages, pickDocumentLanguage } from '~/utils/documentLanguages'
 
 definePageMeta({
   middleware: [
@@ -167,6 +178,7 @@ const reportQuery = ref('')
 const normalize = (text) => (text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 const reportSearchText = (r) => normalize([
   r.title, r.description, r.publishText, r.sourceTemplate?.title,
+  ...Object.values(r.translations || {}).flatMap(v => [v.title, v.description]),
   ...(r.pages || []).flatMap(p => [p.title, p.sectionTitle, p.subSectionTitle, (p.content || '').replace(/<[^>]*>/g, ' ')])
 ].join(' '))
 
@@ -183,6 +195,12 @@ const templates = ref([])
 const templatesPending = ref(false)
 const templatesError = ref(null)
 const templateQuery = ref('')
+// '' = todos os idiomas; senão só modelos escritos no idioma escolhido.
+const templateLanguage = ref('')
+const langInfo = (code) => documentLanguageInfo(code)
+// Relatórios e modelos aparecem na versão do idioma da interface, quando existe.
+const shownVersion = (doc) => documentVersion(doc, pickDocumentLanguage(doc, locale.value))
+const langName = (code) => t(`docLanguage.names.${documentLanguageInfo(code).key}`)
 const creatingTemplate = ref(null)
 const openingTemplate = ref(null)
 const historyTemplate = ref(null)
@@ -219,7 +237,10 @@ const fetchTemplates = async () => {
   templatesPending.value = true
   templatesError.value = null
   try {
-    templates.value = await $fetch(`${apiBase}/templates`, { query: templateQuery.value.trim() ? { q: templateQuery.value.trim() } : undefined })
+    const query = {}
+    if (templateQuery.value.trim()) query.q = templateQuery.value.trim()
+    if (templateLanguage.value) query.language = templateLanguage.value
+    templates.value = await $fetch(`${apiBase}/templates`, { query })
   } catch (err) {
     templatesError.value = err
   } finally {

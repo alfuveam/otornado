@@ -32,7 +32,11 @@ func GenerateReportHandler(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Unsupported provider"})
 	}
 
-	resp, err := provider.GenerateReport(context.Background(), req.APIKey, req.Model, req.Text, req.Image)
+	text := req.Text
+	if instruction := models.LanguageInstruction(req.Language); instruction != "" {
+		text = instruction + "\n\n" + text
+	}
+	resp, err := provider.GenerateReport(context.Background(), req.APIKey, req.Model, text, req.Image)
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
 	}
@@ -57,6 +61,11 @@ func SaveReportHandler(c *fiber.Ctx) error {
 	if req.DocumentType == "" {
 		req.DocumentType = "boletim"
 	}
+	if req.Language = models.NormalizeLanguage(req.Language); req.Language == "" {
+		req.Language = models.DefaultLanguage
+	}
+	models.PageLanguages(req.Pages, req.Language)
+	req.Translations = req.Translations.Clean()
 	if req.PaperWidthMM == 0 {
 		req.PaperWidthMM = 210
 	}
@@ -249,6 +258,9 @@ func UpdateReportHandler(c *fiber.Ctx) error {
 	if req.DocumentType != "" {
 		report.DocumentType = req.DocumentType
 	}
+	if lang := models.NormalizeLanguage(req.Language); lang != "" {
+		report.Language = lang
+	}
 	if req.PaperWidthMM >= 50 && req.PaperWidthMM <= 1000 {
 		report.PaperWidthMM = req.PaperWidthMM
 	}
@@ -257,6 +269,9 @@ func UpdateReportHandler(c *fiber.Ctx) error {
 	}
 	if req.CustomSkills != nil {
 		report.CustomSkills = req.CustomSkills
+	}
+	if req.Translations != nil {
+		report.Translations = req.Translations.Clean()
 	}
 
 	if err := database.DB.Save(&report).Error; err != nil {
@@ -278,6 +293,7 @@ func UpdateReportHandler(c *fiber.Ctx) error {
 			database.DB.Where("report_id = ?", report.ID).Delete(&models.ReportPage{})
 		}
 
+		models.PageLanguages(req.Pages, report.Language)
 		for i := range req.Pages {
 			req.Pages[i].ReportID = report.ID
 			req.Pages[i].PageOrder = i

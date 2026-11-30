@@ -12,6 +12,13 @@
           :placeholder="sourceTemplate ? $t('editor.templateName') : $t('editor.reportTitle')" 
           class="bg-transparent border-none text-base sm:text-lg font-bold placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-blue-500 px-2 w-full sm:w-80 md:w-96"
         />
+        <!-- Versão do documento em edição: cada idioma tem título e páginas próprios -->
+        <label class="doc-language flex items-center gap-1 shrink-0" :title="$t('docLanguage.hint')">
+          <svg class="w-4 h-4 text-blue-200" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke-width="2"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9M12 3c-2.5 2.6-3.8 5.6-3.8 9s1.3 6.4 3.8 9"/></svg>
+          <select :value="editingLanguage" @change="switchLanguage($event)" :aria-label="$t('docLanguage.label')" class="bg-blue-900/60 hover:bg-blue-900 border border-blue-700 text-white text-xs font-bold rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-blue-400 cursor-pointer">
+            <option v-for="lang in DOCUMENT_LANGUAGES" :key="lang.code" :value="lang.code" class="text-gray-900 bg-white">{{ $t(`docLanguage.names.${lang.key}`) }}{{ hasVersion(lang.code) ? '' : ` (${$t('docLanguage.newVersion')})` }}</option>
+          </select>
+        </label>
         <div class="flex items-center gap-2 mt-2 sm:mt-0 w-full sm:w-auto justify-end">
           <span v-if="saving" class="text-xs text-blue-300 animate-pulse">{{ $t('editor.saving') }}</span>
           <span v-else class="text-xs text-blue-300">{{ $t('editor.saved') }}</span>
@@ -314,7 +321,7 @@
       </template>
       <template #editor>
       <!-- Middle (Editor) -->
-      <main class="flex-1 flex flex-col min-w-0 border-b md:border-b-0 border-gray-200 bg-white shadow-inner relative min-h-0">
+      <main :lang="editingLanguage" class="flex-1 flex flex-col min-w-0 border-b md:border-b-0 border-gray-200 bg-white shadow-inner relative min-h-0">
         <div v-if="report.pages.length === 0" class="flex-1 flex items-center justify-center text-gray-400">
           {{ $t('editor.createPageHint') }}
         </div>
@@ -431,7 +438,7 @@
           </select>
         </label>
         <!-- Live HTML Preview Mode -->
-        <div v-if="previewMode === 'html'" ref="previewContainer" class="preview-scroll flex-1 min-h-0 p-4 overflow-auto bg-gray-200/80 space-y-6 flex flex-col items-center">
+        <div v-if="previewMode === 'html'" ref="previewContainer" :lang="editingLanguage" class="preview-scroll flex-1 min-h-0 p-4 overflow-auto bg-gray-200/80 space-y-6 flex flex-col items-center">
           <div class="text-xs font-semibold text-gray-500 uppercase tracking-wider flex justify-between items-center px-1 w-full max-w-[210mm] shrink-0">
             <span>{{ $t('editor.nativePreview') }}</span>
             <span class="text-emerald-600 flex items-center gap-1 font-bold">
@@ -506,7 +513,7 @@
     </ResizableWorkspace>
 
     <ClientOnly>
-      <AiSelectionHelper :skills="availableSkills" />
+      <AiSelectionHelper :skills="availableSkills" :language="editingLanguage" />
     </ClientOnly>
 
     <TemplateHistoryModal
@@ -595,6 +602,7 @@ import HeadingOutline from '~/components/HeadingOutline.vue'
 import { getDocumentOutline } from '~/utils/documentOutline'
 import ResizableWorkspace from '~/components/ResizableWorkspace.vue'
 import TemplateHistoryModal from '~/components/TemplateHistoryModal.vue'
+import { DOCUMENT_LANGUAGES, documentLanguageInfo, normalizeDocumentLanguage } from '~/utils/documentLanguages'
 
 const { t, locale, availableLocales } = useI18n()
 // Títulos-padrão gerados pelo editor ficam no idioma de quem criou; para
@@ -731,11 +739,92 @@ const report = ref({
   publishText: '',
   isPublic: false,
 	  documentType: 'boletim', paperWidthMm: 210, paperHeightMm: 297,
+	  // Documento novo começa no idioma da interface; o autor pode trocar.
+	  language: normalizeDocumentLanguage(locale.value),
 	  templateId: '',
   pages: [
     { title: t('editor.introTitle'), content: `<p>${t('editor.startWriting')}</p>`, pageOrder: 0 }
   ]
 })
+
+// --- Versões por idioma ---
+// report.language é o idioma principal do documento. Cada idioma tem título,
+// descrição e páginas próprios: a versão em edição fica em report.title/
+// description/pages (o resto do editor só enxerga ela) e as demais ficam em
+// otherVersions até serem salvas juntas.
+const editingLanguage = ref(normalizeDocumentLanguage(locale.value))
+const otherVersions = ref({})
+const hasVersion = (code) => code === editingLanguage.value || !!otherVersions.value[code]
+const languageName = (code) => t(`docLanguage.names.${documentLanguageInfo(code).key}`)
+
+// Separa as páginas vindas do servidor por idioma e abre a versão no idioma da
+// interface (se existir) ou a principal.
+const loadVersions = (data) => {
+  const main = normalizeDocumentLanguage(data.language)
+  const versions = {}
+  for (const page of data.pages || []) {
+    const lang = normalizeDocumentLanguage(page.language || main)
+    page.language = lang
+    ;(versions[lang] ||= { pages: [] }).pages.push(page)
+  }
+  versions[main] ||= { pages: [] }
+  for (const [lang, version] of Object.entries(versions)) {
+    const text = lang === main ? { title: data.title, description: data.description } : (data.translations?.[lang] || {})
+    version.title = text.title || data.title || ''
+    version.description = text.description || ''
+  }
+  const current = normalizeDocumentLanguage(locale.value)
+  const open = versions[current] ? current : main
+  editingLanguage.value = open
+  data.language = main
+  data.title = versions[open].title
+  data.description = versions[open].description
+  data.pages = versions[open].pages
+  delete versions[open]
+  otherVersions.value = versions
+  return data
+}
+
+const switchLanguage = (event) => {
+  const code = normalizeDocumentLanguage(event.target.value)
+  const from = editingLanguage.value
+  if (code === from) return
+  let next = otherVersions.value[code]
+  if (!next) {
+    // Versão nova: copia o texto atual para traduzir, ou começa em branco.
+    const copy = window.confirm(t('docLanguage.createVersion', { language: languageName(code), from: languageName(from) }))
+    next = copy
+      ? { title: report.value.title, description: report.value.description, pages: report.value.pages.map(p => ({ title: p.title, sectionTitle: p.sectionTitle, subSectionTitle: p.subSectionTitle, content: p.content })) }
+      : { title: '', description: '', pages: [{ title: t('editor.introTitle'), content: `<p>${t('editor.startWriting')}</p>` }] }
+  }
+  otherVersions.value[from] = { title: report.value.title, description: report.value.description, pages: report.value.pages }
+  delete otherVersions.value[code]
+  editingLanguage.value = code
+  selectedPageIndex.value = 0
+  report.value.title = next.title
+  report.value.description = next.description
+  report.value.pages = next.pages
+  if (pdfDataUrl.value) nextTick(() => generatePDF())
+}
+
+// Corpo enviado ao servidor: todas as versões juntas. Título e descrição do
+// documento são os do idioma principal; os demais vão em translations.
+const allVersions = () => ({ ...otherVersions.value, [editingLanguage.value]: { title: report.value.title, description: report.value.description, pages: report.value.pages } })
+const buildPayload = () => {
+  const versions = allVersions()
+  const main = versions[report.value.language] || versions[editingLanguage.value]
+  const translations = {}
+  const pages = []
+  for (const [lang, version] of Object.entries(versions)) {
+    translations[lang] = { title: version.title || '', description: version.description || '' }
+    version.pages.forEach((page, idx) => {
+      page.pageOrder = idx
+      page.language = lang
+      pages.push(page)
+    })
+  }
+  return { ...report.value, title: main.title, description: main.description, translations, pages }
+}
 
 // IA config
 const { apiKey, requestAuth: aiRequestAuth } = useAiSettings()
@@ -786,7 +875,7 @@ const fetchReport = async () => {
       delete found.sourceTemplate
       delete found.isTemplate
       await loadSourceTemplate(found.editingTemplateId)
-      report.value = found
+      report.value = loadVersions(found)
 		  report.value.documentType ||= 'boletim'
 		  report.value.paperWidthMm ||= 210
 		  report.value.paperHeightMm ||= 297
@@ -826,13 +915,11 @@ const forceSave = async () => {
     const url = report.value.id ? `${apiBase}/reports/${report.value.id}` : `${apiBase}/reports`
     const method = report.value.id ? 'PUT' : 'POST'
     
-    // Ensure pageOrder is set correctly
-    report.value.pages.forEach((p, idx) => p.pageOrder = idx)
-    
+    const versions = allVersions()
     const res = await $fetch(url, {
       method,
       headers: { Authorization: `Bearer ${token.value}` },
-      body: report.value
+      body: buildPayload()
     })
     
     if (!report.value.id && res.id) {
@@ -842,11 +929,12 @@ const forceSave = async () => {
     }
 
     // Sync pages from response so we have the server-generated UUIDs
-    if (res.pages && res.pages.length > 0) {
-      // Preserve current editing content but update IDs
-      for (let i = 0; i < res.pages.length && i < report.value.pages.length; i++) {
-        report.value.pages[i].id = res.pages[i].id
-        report.value.pages[i].reportId = res.pages[i].reportId
+    // (per language, preserving the content being edited).
+    for (const [lang, version] of Object.entries(versions)) {
+      const saved = (res.pages || []).filter(p => normalizeDocumentLanguage(p.language) === lang)
+      for (let i = 0; i < saved.length && i < version.pages.length; i++) {
+        version.pages[i].id = saved[i].id
+        version.pages[i].reportId = saved[i].reportId
       }
     }
   } catch (e) {
@@ -861,7 +949,8 @@ const isSkillsModalOpen = ref(false)
 const availableSkills = computed(() => {
   const templateSkills = report.value?.template?.skills || []
   const customSkills = report.value?.customSkills || []
-  return [...templateSkills, ...customSkills]
+  // Skills com idioma só aparecem na versão desse idioma.
+  return [...templateSkills, ...customSkills].filter(s => !s.language || s.language === editingLanguage.value)
 })
 
 const addReportSkill = () => {
@@ -888,9 +977,13 @@ const saveSkillsAndClose = async () => {
 
 const createTemplate = async () => {
   if (!report.value.id) return
-  const title = window.prompt(t('editor.promptTemplateName'), report.value.title)
+  // O nome e a descrição pedidos são os do idioma principal; as outras versões
+  // levam os títulos que já têm.
+  const main = buildPayload()
+  const languages = Object.keys(allVersions()).map(languageName).join(', ')
+  const title = window.prompt(`${t('editor.promptTemplateName')} (${languageName(report.value.language)})\n\n${t('docLanguage.templateHint', { languages })}`, main.title)
   if (title === null || !title.trim()) return
-  const description = window.prompt(t('editor.promptTemplateDescription'), report.value.description || '')
+  const description = window.prompt(t('editor.promptTemplateDescription'), main.description || '')
   if (description === null) return
 
   creatingTemplate.value = true
@@ -903,7 +996,8 @@ const createTemplate = async () => {
         reportId: report.value.id, 
         title: title.trim(), 
         description: description.trim(),
-        skills: availableSkills.value
+        skills: availableSkills.value,
+        language: report.value.language
       }
     })
     alert(t('editor.templatePublished'))
@@ -941,9 +1035,10 @@ const publishTemplateVersion = async () => {
       headers: { Authorization: `Bearer ${token.value}` },
       body: {
         reportId: report.value.id,
-        title: report.value.title,
-        description: report.value.description || '',
+        title: buildPayload().title,
+        description: buildPayload().description || '',
         skills: report.value.customSkills || [],
+        language: report.value.language,
         note: note.trim()
       }
     })
@@ -1776,6 +1871,7 @@ const generateIA = async () => {
       headers: { Authorization: `Bearer ${token.value}` },
       body: {
         ...aiRequestAuth(),
+        language: editingLanguage.value,
         text: currentPageContent, 
         image: '' 
       }
@@ -1805,7 +1901,8 @@ const generateIA = async () => {
   .editor-page #workspace-editor main > div > div > button { flex-shrink: 0; min-height: 44px; }
   .editor-page > header { padding: 8px 12px; gap: 6px; flex-direction: column; align-items: stretch; }
   .editor-page > header > div:first-child { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 8px; width: 100%; }
-  .editor-page > header > div:first-child > div:last-child { grid-column: 1 / -1; margin: 0; }
+  .editor-page > header > div:first-child > .doc-language { grid-column: 1; }
+  .editor-page > header > div:first-child > div:last-child { grid-column: 2; margin: 0; align-self: center; }
   .editor-page > header input { width: 100%; min-width: 0; font-size: 16px; }
   .mobile-actions-toggle { min-height: 36px; text-align: right; font-size: 13px; }
   .editor-page .editor-actions { display: none; }
