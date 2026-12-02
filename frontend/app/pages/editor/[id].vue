@@ -604,7 +604,7 @@ import ResizableWorkspace from '~/components/ResizableWorkspace.vue'
 import TemplateHistoryModal from '~/components/TemplateHistoryModal.vue'
 import { DOCUMENT_LANGUAGES, documentLanguageInfo, normalizeDocumentLanguage } from '~/utils/documentLanguages'
 
-const { t, locale, availableLocales } = useI18n()
+const { t, locale, availableLocales, loadLocaleMessages } = useI18n()
 // Títulos-padrão gerados pelo editor ficam no idioma de quem criou; para
 // reconhecê-los depois, compara com a tradução de todos os idiomas.
 const inAllLocales = (key) => availableLocales.map(l => t(key, {}, { locale: l }))
@@ -757,6 +757,14 @@ const otherVersions = ref({})
 const hasVersion = (code) => code === editingLanguage.value || !!otherVersions.value[code]
 const languageName = (code) => t(`docLanguage.names.${documentLanguageInfo(code).key}`)
 
+// Textos que vão para dentro do documento (títulos de seção/página gerados)
+// usam o idioma do documento, não o da interface. As mensagens desse idioma
+// são carregadas sob demanda.
+const docT = (key, params = {}) => t(key, params, { locale: editingLanguage.value })
+watch(editingLanguage, async (code) => {
+  try { await loadLocaleMessages(code) } catch (e) { /* usa o idioma padrão */ }
+}, { immediate: true })
+
 // Separa as páginas vindas do servidor por idioma e abre a versão no idioma da
 // interface (se existir) ou a principal.
 const loadVersions = (data) => {
@@ -785,7 +793,7 @@ const loadVersions = (data) => {
   return data
 }
 
-const switchLanguage = (event) => {
+const switchLanguage = async (event) => {
   const code = normalizeDocumentLanguage(event.target.value)
   const from = editingLanguage.value
   if (code === from) return
@@ -795,7 +803,7 @@ const switchLanguage = (event) => {
     const copy = window.confirm(t('docLanguage.createVersion', { language: languageName(code), from: languageName(from) }))
     next = copy
       ? { title: report.value.title, description: report.value.description, pages: report.value.pages.map(p => ({ title: p.title, sectionTitle: p.sectionTitle, subSectionTitle: p.subSectionTitle, content: p.content })) }
-      : { title: '', description: '', pages: [{ title: t('editor.introTitle'), content: `<p>${t('editor.startWriting')}</p>` }] }
+      : await blankVersion(code)
   }
   otherVersions.value[from] = { title: report.value.title, description: report.value.description, pages: report.value.pages }
   delete otherVersions.value[code]
@@ -805,6 +813,14 @@ const switchLanguage = (event) => {
   report.value.description = next.description
   report.value.pages = next.pages
   if (pdfDataUrl.value) nextTick(() => generatePDF())
+}
+
+// Versão em branco com os textos padrão no idioma dela (não no da interface).
+// As mensagens de cada idioma são carregadas sob demanda.
+const blankVersion = async (code) => {
+  try { await loadLocaleMessages(code) } catch (e) { /* usa o idioma padrão */ }
+  const tr = (key) => t(key, {}, { locale: code })
+  return { title: '', description: '', pages: [{ title: tr('editor.introTitle'), content: `<p>${tr('editor.startWriting')}</p>` }] }
 }
 
 // Corpo enviado ao servidor: todas as versões juntas. Título e descrição do
@@ -1185,7 +1201,7 @@ const onDrop = (event, target) => {
     } else if (target.type === 'bottom') {
       targetIndex = pages.length
       const lastPage = pages[pages.length - 1]
-      targetSecTitle = lastPage ? (lastPage.sectionTitle || lastPage.title) : t('editor.mainSection')
+      targetSecTitle = lastPage ? (lastPage.sectionTitle || lastPage.title) : docT('editor.mainSection')
       targetSubTitle = lastPage ? (lastPage.subSectionTitle || '') : ''
     }
 
@@ -1289,7 +1305,7 @@ const sectionTree = computed(() => {
     }
 
     if (!secName) {
-      secName = currentSection ? currentSection.title : t('editor.sectionN', { n: tree.length + 1 })
+      secName = currentSection ? currentSection.title : docT('editor.sectionN', { n: tree.length + 1 })
     }
 
     // Persistir o nome da seção no objeto da página
@@ -1376,10 +1392,10 @@ const updateSubSectionTitle = (subSec, newTitle) => {
 }
 
 const addMainSection = () => {
-  const secName = t('editor.sectionN', { n: sectionTree.value.length + 1 })
+  const secName = docT('editor.sectionN', { n: sectionTree.value.length + 1 })
   const insertIndex = report.value.pages.length
   report.value.pages.push({
-    title: `${secName} - ${t('editor.pageShort')} 1`,
+    title: `${secName} - ${docT('editor.pageShort')} 1`,
     sectionTitle: secName,
     subSectionTitle: '',
     content: '<p></p>',
@@ -1389,7 +1405,7 @@ const addMainSection = () => {
 }
 
 const addSubSectionToSection = (sec) => {
-  const subName = t('editor.subsectionN', { n: sec.subSections.length + 1 })
+  const subName = docT('editor.subsectionN', { n: sec.subSections.length + 1 })
   
   let lastIndex = -1
   if (sec.subSections.length > 0) {
@@ -1404,7 +1420,7 @@ const addSubSectionToSection = (sec) => {
   const insertIndex = lastIndex + 1
 
   report.value.pages.splice(insertIndex, 0, {
-    title: `${subName} - ${t('editor.pageShort')} 1`,
+    title: `${subName} - ${docT('editor.pageShort')} 1`,
     sectionTitle: sec.title,
     subSectionTitle: subName,
     content: '<p></p>',
@@ -1430,7 +1446,7 @@ const addPageToSection = (sec) => {
   const totalPagesInSec = sec.directPages.length + sec.subSections.reduce((acc, s) => acc + s.pages.length, 0)
 
   report.value.pages.splice(insertIndex, 0, {
-    title: `${sec.title} - ${t('editor.pageShort')} ${totalPagesInSec + 1}`,
+    title: `${sec.title} - ${docT('editor.pageShort')} ${totalPagesInSec + 1}`,
     sectionTitle: sec.title,
     subSectionTitle: '',
     content: '<p></p>',
@@ -1446,7 +1462,7 @@ const addPageToSubSection = (sec, subSec) => {
   const insertIndex = lastPage.originalIndex + 1
 
   report.value.pages.splice(insertIndex, 0, {
-    title: `${subSec.title} - ${t('editor.pageShort')} ${subSec.pages.length + 1}`,
+    title: `${subSec.title} - ${docT('editor.pageShort')} ${subSec.pages.length + 1}`,
     sectionTitle: sec.title,
     subSectionTitle: subSec.title,
     content: '<p></p>',
@@ -1485,10 +1501,10 @@ const handlePageOverflow = ({ keepHtml, overflowHtml }) => {
   const currentPage = report.value.pages[selectedPageIndex.value]
   currentPage.content = keepHtml
 
-  const secTitle = currentPage.sectionTitle || currentPage.title || t('editor.mainSection')
+  const secTitle = currentPage.sectionTitle || currentPage.title || docT('editor.mainSection')
   const subSecTitle = currentPage.subSectionTitle || ''
   const newPageIndex = selectedPageIndex.value + 1
-  const newPageTitle = `${currentPage.title || t('editor.pageWord')} (${t('editor.continuation')})`
+  const newPageTitle = `${currentPage.title || docT('editor.pageWord')} (${docT('editor.continuation')})`
 
   report.value.pages.splice(newPageIndex, 0, {
     title: newPageTitle,
