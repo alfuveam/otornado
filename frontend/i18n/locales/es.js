@@ -15,7 +15,8 @@ export default {
     logout: 'Salir'
   },
   footer: {
-    language: 'Idioma'
+    language: 'Idioma',
+    github: 'Enlace al código fuente'
   },
   docLanguage: {
     label: 'Idioma del documento',

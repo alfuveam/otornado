@@ -15,7 +15,8 @@ export default {
     logout: 'Sair'
   },
   footer: {
-    language: 'Idioma'
+    language: 'Idioma',
+    github: 'Link para o código fonte'
   },
   docLanguage: {
     label: 'Idioma do documento',
