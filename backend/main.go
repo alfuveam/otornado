@@ -4,12 +4,14 @@ import (
 	"github.com/gofiber/fiber/v2/middleware/limiter"
 	"log"
 	"os"
+	"strings"
 	"time"
 
 	"otornado-backend/internal/auth"
 	"otornado-backend/internal/database"
 	"otornado-backend/internal/handlers"
 	"otornado-backend/internal/models"
+	"otornado-backend/internal/resilience"
 	elninoservice "otornado-backend/internal/services/elnino"
 
 	jwtware "github.com/gofiber/contrib/jwt"
@@ -19,6 +21,15 @@ import (
 )
 
 func main() {
+	// "main healthcheck": usado pelo healthcheck do Docker. Sai 0 se a API responde.
+	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
+		port := os.Getenv("PORT")
+		if port == "" {
+			port = "8201"
+		}
+		os.Exit(resilience.Healthcheck("http://127.0.0.1:" + port + "/v1/health"))
+	}
+
 	// Carrega variáveis de ambiente (pode ignorar erro se rodar pelo docker e já existirem)
 	_ = godotenv.Load()
 
@@ -33,7 +44,8 @@ func main() {
 	// Inicia rotina de sincronização em segundo plano do El Niño (NOAA + Notícias)
 	elninoservice.StartBackgroundSync()
 
-	app := fiber.New()
+	// Timeouts do servidor: cliente lento não prende conexão para sempre.
+	app := fiber.New(resilience.Config())
 
 	app.Use(cors.New(cors.Config{
 		AllowOrigins:     allowedOrigins(),
@@ -41,6 +53,16 @@ func main() {
 		AllowMethods:     "GET, POST, HEAD, PUT, DELETE, PATCH, OPTIONS",
 		AllowCredentials: true,
 	}))
+
+	// Proteção contra picos: acima de MAX_INFLIGHT_REQUESTS em andamento, 503 rápido em
+	// vez de fila infinita. GETs públicos (iguais para todo visitante) ficam alguns
+	// segundos em memória; escrita que muda dado público limpa o cache.
+	cache := resilience.NewCache()
+	pub := cache.Handler()
+	app.Use(resilience.LoadShed(resilience.EnvInt("MAX_INFLIGHT_REQUESTS", 200), 3*time.Second,
+		func(c *fiber.Ctx) bool { return c.Path() == "/v1/health" }))
+	app.Use(cache.PurgeOnWrite(purgesPublicCache))
+	app.Get("/v1/health", resilience.Health)
 
 	// Auth Routes
 	app.Post("/v1/auth/google/verify", handlers.AuthGoogleVerifyHandler)
@@ -50,15 +72,15 @@ func main() {
 	app.Post("/v1/auth/login", authLimiter, handlers.AuthLoginHandler)
 
 	// Public Report Routes
-	app.Get("/v1/reports/public", handlers.GetPublicReportsHandler)
+	app.Get("/v1/reports/public", pub, handlers.GetPublicReportsHandler)
 	app.Get("/v1/reports/:id", handlers.GetReportByIDHandler)
-	app.Get("/v1/templates", handlers.GetTemplatesHandler)
-	app.Get("/v1/templates/:id", handlers.GetTemplateHandler)
+	app.Get("/v1/templates", pub, handlers.GetTemplatesHandler)
+	app.Get("/v1/templates/:id", pub, handlers.GetTemplateHandler)
 	app.Post("/v1/improve", handlers.ImproveContentHandler)
 
 	// Public El Niño & ENOS Routes
-	app.Get("/v1/elnino/status", handlers.GetElNinoStatusHandler)
-	app.Get("/v1/elnino/news", handlers.GetElNinoNewsHandler)
+	app.Get("/v1/elnino/status", pub, handlers.GetElNinoStatusHandler)
+	app.Get("/v1/elnino/news", pub, handlers.GetElNinoNewsHandler)
 	app.Post("/v1/elnino/sync", handlers.SyncElNinoHandler)
 
 	app.Post("/v1/survey/action", limiter.New(limiter.Config{Max: 180, Expiration: time.Minute}), handlers.SurveyAction)
@@ -115,6 +137,13 @@ func main() {
 	}
 	log.Println("Server running on port " + port)
 	log.Fatal(app.Listen(":" + port))
+}
+
+// purgesPublicCache: login, cadastro, geração por IA e respostas da pesquisa não mudam
+// relatórios, modelos nem dados do El Niño; as outras escritas limpam o cache.
+func purgesPublicCache(c *fiber.Ctx) bool {
+	p := c.Path()
+	return !strings.HasPrefix(p, "/v1/auth/") && p != "/v1/improve" && p != "/v1/generate" && p != "/v1/survey/action"
 }
 
 // allowedOrigins lê CORS_ALLOWED_ORIGINS (lista separada por vírgula);

@@ -8,6 +8,16 @@ services:
     container_name: otornado_backend_prod
     image: ghcr.io/alfuveam/otornado/otornado_backend:latest
     restart: always
+    # Processo vivo mas travado não sai sozinho (restart: só age quando ele morre):
+    # o healthcheck marca "unhealthy" e o autoheal deste compose reinicia, pela label.
+    labels:
+      autoheal-otornado: "true"
+    healthcheck:
+      test: ["CMD", "/app/main", "healthcheck"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 30s
     environment:
       # Banco: pg-otornado (TFS-RUST-Many/tools/databases), host/porta do .env.prod
       DATABASE_HOST: ${DATABASE_HOST:?}
@@ -22,6 +32,9 @@ services:
       # Sem ela login e cadastro por e-mail ficam desativados (Google segue funcionando).
       TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
       CORS_ALLOWED_ORIGINS: https://${DOMAIN:?}, https://www.${DOMAIN:?}
+      # Proteção contra picos (cache dos GETs públicos, teto de requisições)
+      PUBLIC_CACHE_TTL_SECONDS: ${PUBLIC_CACHE_TTL_SECONDS:-30}
+      MAX_INFLIGHT_REQUESTS: ${MAX_INFLIGHT_REQUESTS:-200}
     ports:
       - "127.0.0.1:8201:8201"
     networks:
@@ -31,6 +44,16 @@ services:
     container_name: otornado_frontend_prod
     image: ghcr.io/alfuveam/otornado/otornado_frontend:latest
     restart: always
+    # Processo vivo mas travado não sai sozinho (restart: só age quando ele morre):
+    # o healthcheck marca "unhealthy" e o autoheal deste compose reinicia, pela label.
+    labels:
+      autoheal-otornado: "true"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8202/favicon.ico',{signal:AbortSignal.timeout(4000)}).then(()=>process.exit(0),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 4
+      start_period: 30s
     environment:
       PORT: "8202"
       # SSR fala direto com o backend pela rede interna; o navegador usa a URL pública.
@@ -44,6 +67,20 @@ services:
       - backend
     networks:
       - otornado
+
+  # Reinicia os containers deste projeto que ficarem "unhealthy" (label autoheal-otornado).
+  # Label própria: os outros projetos no mesmo servidor têm o autoheal deles.
+  autoheal:
+    image: willfarrell/autoheal:1.2.0
+    container_name: otornado_autoheal
+    restart: unless-stopped
+    environment:
+      AUTOHEAL_CONTAINER_LABEL: autoheal-otornado
+      AUTOHEAL_INTERVAL: 10
+      AUTOHEAL_START_PERIOD: 60
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    network_mode: none
 
 networks:
   otornado:
