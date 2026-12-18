@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"net/http/httptest"
@@ -10,13 +11,13 @@ import (
 	"testing"
 	"time"
 
+	"otornado-backend/internal/database"
+	"otornado-backend/internal/migrations"
+	"otornado-backend/internal/models"
+
 	"github.com/gofiber/fiber/v2"
 	"github.com/google/uuid"
-	"gorm.io/driver/postgres"
-	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
-	"otornado-backend/internal/database"
-	"otornado-backend/internal/models"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func TestSurveyLifecycle(t *testing.T) {
@@ -24,14 +25,18 @@ func TestSurveyLifecycle(t *testing.T) {
 	if dsn == "" {
 		t.Skip("Set SURVEY_TEST_DATABASE_URL to a disposable PostgreSQL database")
 	}
-	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, dsn)
 	if err != nil {
 		t.Fatal(err)
 	}
-	previous := database.DB
-	database.DB = db
-	t.Cleanup(func() { database.DB = previous })
-	if err = db.AutoMigrate(&models.SurveyParticipant{}, &models.SurveyEvent{}, &models.SurveyTemplate{}, &models.SurveyAccess{}); err != nil {
+	previous := database.Pool
+	database.SetPool(pool)
+	t.Cleanup(func() {
+		database.SetPool(previous)
+		pool.Close()
+	})
+	if err = migrations.Up(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
 	app := fiber.New()
@@ -77,14 +82,10 @@ func TestSurveyLifecycle(t *testing.T) {
 	code := access.Code
 	var id string
 	t.Cleanup(func() {
-		var participants []models.SurveyParticipant
-		db.Where("survey_id = ?", access.ID).Find(&participants)
-		for _, p := range participants {
-			db.Where("participant_id = ?", p.ID).Delete(&models.SurveyEvent{})
-		}
-		db.Where("survey_id = ?", access.ID).Delete(&models.SurveyParticipant{})
-		db.Delete(&models.SurveyAccess{}, "id = ?", access.ID)
-		db.Delete(&models.SurveyTemplate{}, "id = ?", template.ID)
+		_, _ = pool.Exec(ctx, "DELETE FROM survey_events WHERE participant_id IN (SELECT id FROM survey_participants WHERE survey_id = $1)", access.ID)
+		_, _ = pool.Exec(ctx, "DELETE FROM survey_participants WHERE survey_id = $1", access.ID)
+		_, _ = pool.Exec(ctx, "DELETE FROM survey_accesses WHERE id = $1", access.ID)
+		_, _ = pool.Exec(ctx, "DELETE FROM survey_templates WHERE id = $1", template.ID)
 	})
 	// Republishing changes the period, never the shared code or survey identity.
 	repeated := call("POST", "/invites", "", fiber.Map{"templateId": template.ID, "startDate": time.Now().Add(-24 * time.Hour).Format("2006-01-02"), "endDate": time.Now().Add(24 * time.Hour).Format("2006-01-02")}, 201)
@@ -106,9 +107,9 @@ func TestSurveyLifecycle(t *testing.T) {
 	call("POST", "/action", "", act("open", nil), 401)
 	call("POST", "/action", strings.Repeat("0", 48), act("open", nil), 401)
 	call("POST", "/action", code, act("answer", fiber.Map{"questionId": "q1", "value": "Sim"}), 403)
-	db.Model(&models.SurveyAccess{}).Where("id = ?", access.ID).Update("starts_at", time.Now().Add(time.Hour))
+	_, _ = pool.Exec(ctx, "UPDATE survey_accesses SET starts_at = $1 WHERE id = $2", time.Now().Add(time.Hour), access.ID)
 	call("POST", "/action", code, act("open", nil), 403)
-	db.Model(&models.SurveyAccess{}).Where("id = ?", access.ID).Update("starts_at", time.Now().Add(-time.Hour))
+	_, _ = pool.Exec(ctx, "UPDATE survey_accesses SET starts_at = $1 WHERE id = $2", time.Now().Add(-time.Hour), access.ID)
 	raw = call("POST", "/action", code, act("open", nil), 200)
 	var opened struct {
 		ParticipantID string `json:"participantId"`
@@ -125,27 +126,34 @@ func TestSurveyLifecycle(t *testing.T) {
 	call("POST", "/action", code, answer, 200)
 	call("POST", "/action", code, answer, 200)
 	var n int64
-	db.Model(&models.SurveyEvent{}).Where("participant_id = ? AND kind = ?", id, "answer").Count(&n)
+	if err := pool.QueryRow(ctx, "SELECT COUNT(*) FROM survey_events WHERE participant_id = $1 AND kind = $2", id, "answer").Scan(&n); err != nil {
+		t.Fatal(err)
+	}
 	if n != 1 {
 		t.Fatalf("Retry duplicated event: %d", n)
 	}
 	call("POST", "/action", code, act("answer", fiber.Map{"questionId": "q1", "value": "Não"}), 200)
-	var event models.SurveyEvent
-	db.Where("participant_id = ? AND kind = ?", id, "answer").Order("created_at DESC").First(&event)
-	if !strings.Contains(event.Payload, `"previous": "Sim"`) {
-		t.Fatalf("Missing previous answer: %s", event.Payload)
+	var eventPayload string
+	if err := pool.QueryRow(ctx, "SELECT payload::text FROM survey_events WHERE participant_id = $1 AND kind = $2 ORDER BY created_at DESC LIMIT 1", id, "answer").Scan(&eventPayload); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(eventPayload, `"previous": "Sim"`) {
+		t.Fatalf("Missing previous answer: %s", eventPayload)
 	}
 	d.Title = "Alterado"
 	d.Consent = "Consentimento revisado"
 	d.Questions = append(d.Questions, SurveyQuestion{ID: "q2", Label: "Nova pergunta", Type: "text", Required: true})
 	call("PUT", "/templates/"+template.ID, "", d, 200)
-	var original models.SurveyParticipant
-	db.First(&original, "id = ?", id)
-	var updated models.SurveyAccess
-	if err := db.First(&updated, "id = ?", access.ID).Error; err != nil {
+	var originalVersion string
+	if err := pool.QueryRow(ctx, "SELECT version FROM survey_participants WHERE id = $1", id).Scan(&originalVersion); err != nil {
 		t.Fatal(err)
 	}
-	if updated.Code != code || updated.Version == original.Version || !strings.Contains(updated.Definition, "Alterado") {
+	updatedRow, err := database.Queries.GetSurveyAccessByID(ctx, access.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	updated := surveyAccessFromDB(updatedRow)
+	if updated.Code != code || updated.Version == originalVersion || !strings.Contains(updated.Definition, "Alterado") {
 		t.Fatal("Published survey was not updated in place")
 	}
 	if updated.Revoked {
@@ -185,22 +193,28 @@ func TestSurveyLifecycle(t *testing.T) {
 	if resumed.ParticipantID != id {
 		t.Fatal("Browser could not resume")
 	}
-	var first models.SurveyParticipant
-	db.First(&first, "id = ?", id)
-	if first.Fingerprint == "" || first.Fingerprint == strings.Repeat("f", 64) {
+	var firstFP string
+	if err := pool.QueryRow(ctx, "SELECT COALESCE(fingerprint, '') FROM survey_participants WHERE id = $1", id).Scan(&firstFP); err != nil {
+		t.Fatal(err)
+	}
+	if firstFP == "" || firstFP == strings.Repeat("f", 64) {
 		t.Fatal("Fingerprint missing or not scoped")
 	}
-	var other models.SurveyParticipant
-	db.First(&other, "id = ?", second.ParticipantID)
-	if other.Fingerprint != "" {
+	var otherFP string
+	if err := pool.QueryRow(ctx, "SELECT COALESCE(fingerprint, '') FROM survey_participants WHERE id = $1", second.ParticipantID).Scan(&otherFP); err != nil {
+		t.Fatal(err)
+	}
+	if otherFP != "" {
 		t.Fatal("Fingerprint collected before consent")
 	}
 	call("POST", "/action", code, act("consent", fiber.Map{"browserToken": strings.Repeat("b", 64), "accepted": true, "fingerprint": strings.Repeat("f", 64)}), 200)
-	db.First(&other, "id = ?", second.ParticipantID)
-	if other.Fingerprint != first.Fingerprint || other.ID == first.ID {
+	if err := pool.QueryRow(ctx, "SELECT COALESCE(fingerprint, '') FROM survey_participants WHERE id = $1", second.ParticipantID).Scan(&otherFP); err != nil {
+		t.Fatal(err)
+	}
+	if otherFP != firstFP || second.ParticipantID == id {
 		t.Fatal("Fingerprint similarity must not merge participants")
 	}
-	resultJSON := call("GET", "/results/"+access.ID+"?version="+original.Version, "", nil, 200)
+	resultJSON := call("GET", "/results/"+access.ID+"?version="+originalVersion, "", nil, 200)
 	var quantitative SurveyResults
 	if err := json.Unmarshal(resultJSON, &quantitative); err != nil {
 		t.Fatal(err)
@@ -208,16 +222,16 @@ func TestSurveyLifecycle(t *testing.T) {
 	if quantitative.Submitted != 1 || quantitative.Questions[0].Answered != 1 {
 		t.Fatal("Quantitative endpoint returned incorrect results")
 	}
-	if strings.Contains(string(resultJSON), code) || strings.Contains(string(resultJSON), first.Fingerprint) || strings.Contains(string(resultJSON), id) {
+	if strings.Contains(string(resultJSON), code) || strings.Contains(string(resultJSON), firstFP) || strings.Contains(string(resultJSON), id) {
 		t.Fatal("Quantitative endpoint leaked participant identifiers")
 	}
 	raw = call("GET", "/export", "", nil, 200)
 	if strings.Contains(string(raw), code) || strings.Contains(string(raw), surveyHash(code)) || strings.Contains(string(raw), strings.Repeat("a", 64)) {
 		t.Fatal("Export exposes invitation credential")
 	}
-	db.Model(&models.SurveyAccess{}).Where("id = ?", access.ID).Update("expires_at", time.Now().Add(-time.Hour))
+	_, _ = pool.Exec(ctx, "UPDATE survey_accesses SET expires_at = $1 WHERE id = $2", time.Now().Add(-time.Hour), access.ID)
 	call("POST", "/action", code, act("open", nil), 403)
-	db.Model(&models.SurveyAccess{}).Where("id = ?", access.ID).Update("expires_at", time.Now().Add(time.Hour))
+	_, _ = pool.Exec(ctx, "UPDATE survey_accesses SET expires_at = $1 WHERE id = $2", time.Now().Add(time.Hour), access.ID)
 	call("POST", "/revoke/"+access.ID, "", nil, 204)
 	call("POST", "/action", code, act("open", nil), 403)
 }

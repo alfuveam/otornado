@@ -1,4 +1,4 @@
-FROM golang:1.25-alpine AS build
+FROM golang:1.27-alpine AS build
 
 WORKDIR /app
 
@@ -8,11 +8,15 @@ RUN go mod download
 COPY . .
 RUN go build -o main .
 
-FROM alpine:latest
+FROM alpine:3.25
+
+RUN addgroup -S app && adduser -S app -G app
 
 WORKDIR /app
 
-COPY --from=build /app/main .
+COPY --from=build --chown=app:app /app/main .
+
+USER app
 
 EXPOSE 8201
 

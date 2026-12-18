@@ -2,15 +2,16 @@ package handlers
 
 import (
 	"context"
-	"otornado-backend/internal/auth"
-	"otornado-backend/internal/database"
-	"otornado-backend/internal/models"
-	"otornado-backend/internal/services/ai"
 	"strings"
 	"time"
 
+	"otornado-backend/internal/auth"
+	"otornado-backend/internal/database"
+	sqldb "otornado-backend/internal/db"
+	"otornado-backend/internal/models"
+	"otornado-backend/internal/services/ai"
+
 	"github.com/gofiber/fiber/v2"
-	"gorm.io/gorm"
 )
 
 func GenerateReportHandler(c *fiber.Ctx) error {
@@ -76,42 +77,78 @@ func SaveReportHandler(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "As dimensões devem estar entre 50 e 1000 mm"})
 	}
 
-	if err := database.DB.Create(&req).Error; err != nil {
+	ctx := c.UserContext()
+	var saved models.Report
+	if err := database.WithTx(ctx, func(q *sqldb.Queries) error {
+		created, err := q.CreateReport(ctx, sqldb.CreateReportParams{
+			Title:             req.Title,
+			Description:       strPtr(req.Description),
+			PublishText:       strPtr(req.PublishText),
+			IsPublic:          boolPtr(req.IsPublic),
+			TemplateID:        req.TemplateID,
+			EditingTemplateID: nil,
+			DocumentType:      req.DocumentType,
+			Language:          req.Language,
+			PaperWidthMm:      req.PaperWidthMM,
+			PaperHeightMm:     req.PaperHeightMM,
+			CreatedByID:       optUUIDPtr(req.CreatedByID),
+			CustomSkills:      marshalJSONDefault(req.CustomSkills, "[]"),
+			Translations:      marshalJSONOrNil(req.Translations),
+		})
+		if err != nil {
+			return err
+		}
+		saved = reportFromDB(created)
+		saved.Pages = make([]models.ReportPage, 0, len(req.Pages))
+		for i, page := range req.Pages {
+			order := page.PageOrder
+			if order == 0 && i > 0 {
+				order = i
+			}
+			pRow, err := q.CreateReportPage(ctx, sqldb.CreateReportPageParams{
+				ReportID:        saved.ID,
+				Title:           page.Title,
+				SectionTitle:    page.SectionTitle,
+				SubSectionTitle: page.SubSectionTitle,
+				Language:        page.Language,
+				Content:         page.Content,
+				PageOrder:       int32(order),
+			})
+			if err != nil {
+				return err
+			}
+			saved.Pages = append(saved.Pages, reportPageFromDB(pRow))
+		}
+		return nil
+	}); err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to save report"})
 	}
 
-	return c.JSON(req)
+	return c.JSON(saved)
 }
 
-// searchReports filtra boletins pelo termo em título, descrição, texto de
-// publicação, nome do autor e conteúdo das páginas (sem as tags HTML).
-func searchReports(db *gorm.DB, query string) *gorm.DB {
+// buildSearchNeedle escapa curingas LIKE para a busca em boletins.
+func buildSearchNeedle(query string) *string {
 	query = strings.TrimSpace(query)
 	if query == "" {
-		return db
+		return nil
 	}
 	escaper := strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`)
 	needle := "%" + strings.ToLower(escaper.Replace(query)) + "%"
-	return db.Where(`(
-		LOWER(reports.title) LIKE @q OR LOWER(reports.description) LIKE @q OR LOWER(reports.publish_text) LIKE @q
-		OR EXISTS (SELECT 1 FROM users author WHERE author.id = reports.created_by_id AND LOWER(author.name) LIKE @q)
-		OR EXISTS (SELECT 1 FROM report_pages rp WHERE rp.report_id = reports.id AND (
-			LOWER(rp.title) LIKE @q OR LOWER(rp.section_title) LIKE @q OR LOWER(rp.sub_section_title) LIKE @q
-			OR LOWER(regexp_replace(rp.content, '<[^>]*>', ' ', 'g')) LIKE @q))
-	)`, map[string]interface{}{"q": needle})
+	return &needle
 }
 
 func GetPublicReportsHandler(c *fiber.Ctx) error {
-	var reports []models.Report
-	if err := searchReports(database.DB, c.Query("q")).
-		Preload("CreatedBy").
-		Preload("Pages", func(db *gorm.DB) *gorm.DB {
-			return db.Order("page_order ASC")
-		}).
-		Joins("LEFT JOIN users ON users.id = reports.created_by_id").
-		Where("reports.is_public = ? AND reports.is_blocked = ? AND (users.is_blocked = ? OR users.hide_pdfs_when_blocked = ?)", true, false, false, false).
-		Order("reports.created_at desc").
-		Find(&reports).Error; err != nil {
+	ctx := c.UserContext()
+	rows, err := database.Queries.ListPublicReports(ctx, buildSearchNeedle(c.Query("q")))
+	if err != nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to fetch reports"})
+	}
+	reports := make([]models.Report, len(rows))
+	for i, row := range rows {
+		reports[i] = reportFromDB(row)
+	}
+	if err := hydrateReports(ctx, reports, false); err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to fetch reports"})
 	}
 
@@ -123,12 +160,16 @@ func GetReportByIDHandler(c *fiber.Ctx) error {
 	if reportID == "me" || reportID == "public" {
 		return c.Next()
 	}
-	var report models.Report
-	if err := database.DB.Preload("CreatedBy").Preload("Template").Preload("Pages", func(db *gorm.DB) *gorm.DB {
-		return db.Order("page_order ASC")
-	}).First(&report, "id = ?", reportID).Error; err != nil {
+	ctx := c.UserContext()
+	row, err := database.Queries.GetReportByID(ctx, reportID)
+	if err != nil {
 		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "Report not found"})
 	}
+	reports := []models.Report{reportFromDB(row)}
+	if err := hydrateReports(ctx, reports, true); err != nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to fetch report"})
+	}
+	report := reports[0]
 
 	if report.IsBlocked {
 		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "Este relatório foi bloqueado pela moderação."})
@@ -137,7 +178,7 @@ func GetReportByIDHandler(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "Os relatórios deste autor não estão disponíveis."})
 	}
 
-	if !report.IsPublic && !canViewPrivateReport(auth.GetOptionalUserID(c), &report) {
+	if !report.IsPublic && !canViewPrivateReport(ctx, auth.GetOptionalUserID(c), &report) {
 		// 404 para não confirmar que o id existe.
 		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "Report not found"})
 	}
@@ -146,7 +187,7 @@ func GetReportByIDHandler(c *fiber.Ctx) error {
 }
 
 // canViewPrivateReport: autor, editores e moderação.
-func canViewPrivateReport(userID string, report *models.Report) bool {
+func canViewPrivateReport(ctx context.Context, userID string, report *models.Report) bool {
 	if userID == "" {
 		return false
 	}
@@ -154,34 +195,38 @@ func canViewPrivateReport(userID string, report *models.Report) bool {
 		return true
 	}
 
-	var user models.User
-	if err := database.DB.First(&user, "id = ?", userID).Error; err != nil || user.IsBlocked {
+	uRow, err := database.Queries.GetUserByID(ctx, userID)
+	if err != nil {
+		return false
+	}
+	user := userFromDB(uRow)
+	if user.IsBlocked {
 		return false
 	}
 	if user.Role == models.RoleAdmin || user.Role == models.RoleCommunityManager {
 		return true
 	}
 
-	var count int64
-	database.DB.Table("report_editors").Where("report_id = ? AND user_id = ?", report.ID, userID).Count(&count)
-	return count > 0
+	count, err := database.Queries.IsReportEditor(ctx, sqldb.IsReportEditorParams{
+		ReportID: report.ID,
+		UserID:   userID,
+	})
+	return err == nil && count > 0
 }
 
 func GetMyReportsHandler(c *fiber.Ctx) error {
+	ctx := c.UserContext()
 	userID := auth.GetUserIDFromContext(c)
 
-	var reports []models.Report
-
-	// Fetch reports created by user OR where user is in editors
-	// GORM raw query for many2many lookup
-	if err := database.DB.Preload("CreatedBy").Preload("Template").Preload("Pages", func(db *gorm.DB) *gorm.DB {
-		return db.Order("page_order ASC")
-	}).
-		Joins("LEFT JOIN report_editors re ON re.report_id = reports.id").
-		Where("reports.created_by_id = ? OR re.user_id = ?", userID, userID).
-		Group("reports.id").
-		Order("reports.created_at desc").
-		Find(&reports).Error; err != nil {
+	rows, err := database.Queries.ListMyReports(ctx, optUUIDPtr(userID))
+	if err != nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to fetch reports"})
+	}
+	reports := make([]models.Report, len(rows))
+	for i, row := range rows {
+		reports[i] = reportFromDB(row)
+	}
+	if err := hydrateReports(ctx, reports, true); err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to fetch reports"})
 	}
 
@@ -199,9 +244,19 @@ func GetMyReportsHandler(c *fiber.Ctx) error {
 	}
 	var sources []sourceTemplate
 	if len(reportIDs) > 0 {
-		if err := database.DB.Model(&models.Template{}).Select("id, title, version, updated_at, source_report_id").
-			Where("source_report_id IN ?", reportIDs).Order("updated_at DESC").Scan(&sources).Error; err != nil {
+		srcRows, err := database.Queries.ListSourceTemplatesByReportIDs(ctx, reportIDs)
+		if err != nil {
 			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to fetch report types"})
+		}
+		sources = make([]sourceTemplate, len(srcRows))
+		for i, s := range srcRows {
+			sources[i] = sourceTemplate{
+				ID:             s.ID,
+				Title:          s.Title,
+				Version:        int(s.Version),
+				UpdatedAt:      timeVal(s.UpdatedAt),
+				SourceReportID: strVal(s.SourceReportID),
+			}
 		}
 	}
 	// When several models share one source, the most recently updated wins.
@@ -225,13 +280,15 @@ func GetMyReportsHandler(c *fiber.Ctx) error {
 }
 
 func UpdateReportHandler(c *fiber.Ctx) error {
+	ctx := c.UserContext()
 	userID := auth.GetUserIDFromContext(c)
 	reportID := c.Params("id")
 
-	var report models.Report
-	if err := database.DB.First(&report, "id = ?", reportID).Error; err != nil {
+	row, err := database.Queries.GetReportByID(ctx, reportID)
+	if err != nil {
 		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "Report not found"})
 	}
+	report := reportFromDB(row)
 
 	// Check if user is the creator (or editor)
 	if report.CreatedByID != userID {
@@ -274,59 +331,111 @@ func UpdateReportHandler(c *fiber.Ctx) error {
 		report.Translations = req.Translations.Clean()
 	}
 
-	if err := database.DB.Save(&report).Error; err != nil {
+	if err := database.WithTx(ctx, func(q *sqldb.Queries) error {
+		updated, err := q.UpdateReport(ctx, sqldb.UpdateReportParams{
+			ID:            report.ID,
+			Title:         report.Title,
+			Description:   strPtr(report.Description),
+			PublishText:   strPtr(report.PublishText),
+			IsPublic:      boolPtr(report.IsPublic),
+			DocumentType:  report.DocumentType,
+			Language:      report.Language,
+			PaperWidthMm:  report.PaperWidthMM,
+			PaperHeightMm: report.PaperHeightMM,
+			CustomSkills:  marshalJSONDefault(report.CustomSkills, "[]"),
+			Translations:  marshalJSONOrNil(report.Translations),
+		})
+		if err != nil {
+			return err
+		}
+		report = reportFromDB(updated)
+
+		// Update Pages if provided
+		if req.Pages != nil {
+			var keepIDs []string
+			for _, p := range req.Pages {
+				if p.ID != "" {
+					keepIDs = append(keepIDs, p.ID)
+				}
+			}
+
+			if len(keepIDs) > 0 {
+				if err := q.DeleteReportPagesNotIn(ctx, sqldb.DeleteReportPagesNotInParams{
+					ReportID: report.ID,
+					Column2:  keepIDs,
+				}); err != nil {
+					return err
+				}
+			} else {
+				if err := q.DeleteReportPagesByReportID(ctx, report.ID); err != nil {
+					return err
+				}
+			}
+
+			models.PageLanguages(req.Pages, report.Language)
+			for i := range req.Pages {
+				req.Pages[i].ReportID = report.ID
+				req.Pages[i].PageOrder = i
+				if req.Pages[i].ID == "" {
+					if _, err := q.CreateReportPage(ctx, sqldb.CreateReportPageParams{
+						ReportID:        report.ID,
+						Title:           req.Pages[i].Title,
+						SectionTitle:    req.Pages[i].SectionTitle,
+						SubSectionTitle: req.Pages[i].SubSectionTitle,
+						Language:        req.Pages[i].Language,
+						Content:         req.Pages[i].Content,
+						PageOrder:       int32(i),
+					}); err != nil {
+						return err
+					}
+				} else {
+					if _, err := q.UpsertReportPage(ctx, sqldb.UpsertReportPageParams{
+						ID:              req.Pages[i].ID,
+						ReportID:        report.ID,
+						Title:           req.Pages[i].Title,
+						SectionTitle:    req.Pages[i].SectionTitle,
+						SubSectionTitle: req.Pages[i].SubSectionTitle,
+						Language:        req.Pages[i].Language,
+						Content:         req.Pages[i].Content,
+						PageOrder:       int32(i),
+					}); err != nil {
+						return err
+					}
+				}
+			}
+		}
+		return nil
+	}); err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to update report"})
 	}
 
-	// Update Pages if provided
-	if req.Pages != nil {
-		var keepIDs []string
-		for _, p := range req.Pages {
-			if p.ID != "" {
-				keepIDs = append(keepIDs, p.ID)
-			}
-		}
-
-		if len(keepIDs) > 0 {
-			database.DB.Where("report_id = ? AND id NOT IN ?", report.ID, keepIDs).Delete(&models.ReportPage{})
-		} else {
-			database.DB.Where("report_id = ?", report.ID).Delete(&models.ReportPage{})
-		}
-
-		models.PageLanguages(req.Pages, report.Language)
-		for i := range req.Pages {
-			req.Pages[i].ReportID = report.ID
-			req.Pages[i].PageOrder = i
-			if req.Pages[i].ID == "" {
-				database.DB.Create(&req.Pages[i])
-			} else {
-				database.DB.Save(&req.Pages[i])
-			}
+	// Reload pages so the response includes generated UUIDs
+	pageRows, err := database.Queries.ListReportPagesByReportID(ctx, report.ID)
+	if err == nil {
+		report.Pages = make([]models.ReportPage, len(pageRows))
+		for i, p := range pageRows {
+			report.Pages[i] = reportPageFromDB(p)
 		}
 	}
-
-	// Reload the report with pages so the response includes generated UUIDs
-	database.DB.Preload("Pages", func(db *gorm.DB) *gorm.DB {
-		return db.Order("page_order ASC")
-	}).First(&report, "id = ?", report.ID)
 
 	return c.JSON(report)
 }
 
 func DeleteReportHandler(c *fiber.Ctx) error {
+	ctx := c.UserContext()
 	userID := auth.GetUserIDFromContext(c)
 	reportID := c.Params("id")
 
-	var report models.Report
-	if err := database.DB.First(&report, "id = ?", reportID).Error; err != nil {
+	row, err := database.Queries.GetReportByID(ctx, reportID)
+	if err != nil {
 		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "Report not found"})
 	}
 
-	if report.CreatedByID != userID {
+	if strVal(row.CreatedByID) != userID {
 		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "Not allowed to delete this report"})
 	}
 
-	if err := database.DB.Delete(&report).Error; err != nil {
+	if err := database.Queries.DeleteReport(ctx, reportID); err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to delete report"})
 	}
 

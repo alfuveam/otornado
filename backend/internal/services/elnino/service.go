@@ -2,7 +2,9 @@ package elnino
 
 import (
 	"bufio"
+	"context"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -12,8 +14,14 @@ import (
 	"time"
 
 	"otornado-backend/internal/database"
-	"otornado-backend/internal/models"
+	sqldb "otornado-backend/internal/db"
+
+	"github.com/jackc/pgx/v5"
 )
+
+func strPtr(s string) *string    { return &s }
+func f64Ptr(v float64) *float64  { return &v }
+func timePtr(t time.Time) *time.Time { return &t }
 
 // RSS struct para parse de feeds de notícias meteorológicas
 type RSSFeed struct {
@@ -63,15 +71,14 @@ func StartBackgroundSync() {
 
 // SeedInitialDataIfNeeded garante que o banco sincronize com os dados oficiais da NOAA e RSS na inicialização
 func SeedInitialDataIfNeeded() {
-	var count int64
-	database.DB.Model(&models.ElNinoIndex{}).Count(&count)
+	ctx := context.Background()
+	count, _ := database.Queries.CountElNinoIndices(ctx)
 	if count == 0 {
 		log.Println("[ElNino Worker] Banco vazio detectado. Baixando série histórica oficial completa da NOAA...")
 		SyncNOAAIndices()
 	}
 
-	var newsCount int64
-	database.DB.Model(&models.ElNinoNews{}).Count(&newsCount)
+	newsCount, _ := database.Queries.CountElNinoNews(ctx)
 	if newsCount == 0 {
 		log.Println("[ElNino Worker] Baixando notícias em tempo real dos feeds RSS...")
 		SyncNewsFeeds()
@@ -80,6 +87,7 @@ func SeedInitialDataIfNeeded() {
 
 // SyncNOAAIndices busca os índices históricos mensais (sstoi.indices) e os semanais (wksst8110.for) diretamente da NOAA CPC
 func SyncNOAAIndices() {
+	ctx := context.Background()
 	client := http.Client{Timeout: 15 * time.Second}
 
 	// 1. Carrega os valores oficiais mais recentes do índice ONI trimestral da NOAA (oni.ascii.txt)
@@ -134,7 +142,7 @@ func SyncNOAAIndices() {
 				month, _ := strconv.Atoi(fields[1])
 				if year > 1980 && month >= 1 && month <= 12 {
 					date := time.Date(year, time.Month(month), 1, 0, 0, 0, 0, time.UTC)
-					
+
 					nino12Anom, _ := strconv.ParseFloat(fields[3], 64)
 					nino3Anom, _ := strconv.ParseFloat(fields[5], 64)
 					nino4Anom, _ := strconv.ParseFloat(fields[7], 64)
@@ -150,25 +158,27 @@ func SyncNOAAIndices() {
 					status, intensity := computeENSOStatus(nino34Anom)
 					summary := fmt.Sprintf("Medição mensal oficial da NOAA CPC. Anomalia SST na região Niño 3.4: %+.2f°C (%s %s) | ONI: %+.2f°C.", nino34Anom, status, intensity, oniVal)
 
-					var existing models.ElNinoIndex
-					if database.DB.Where("date = ?", date).First(&existing).RowsAffected == 0 {
-						newIdx := models.ElNinoIndex{
+					existing, err := database.Queries.GetElNinoIndexByDate(ctx, date)
+					if errors.Is(err, pgx.ErrNoRows) {
+						_, _ = database.Queries.CreateElNinoIndex(ctx, sqldb.CreateElNinoIndexParams{
 							Date:      date,
-							Nino12:    nino12Anom,
-							Nino3:     nino3Anom,
-							Nino34:    nino34Anom,
-							Nino4:     nino4Anom,
-							ONI:       oniVal,
+							Nino12:    f64Ptr(nino12Anom),
+							Nino3:     f64Ptr(nino3Anom),
+							Nino34:    f64Ptr(nino34Anom),
+							Nino4:     f64Ptr(nino4Anom),
+							Oni:       f64Ptr(oniVal),
+							Soi:       f64Ptr(0),
 							Status:    status,
-							Intensity: intensity,
-							Trend:     "Consolidado",
-							Summary:   summary,
-							Source:    "NOAA CPC (sstoi.indices / oni.ascii)",
-						}
-						database.DB.Create(&newIdx)
-					} else {
-						existing.ONI = oniVal
-						database.DB.Save(&existing)
+							Intensity: strPtr(intensity),
+							Trend:     strPtr("Consolidado"),
+							Summary:   strPtr(summary),
+							Source:    strPtr("NOAA CPC (sstoi.indices / oni.ascii)"),
+						})
+					} else if err == nil {
+						_ = database.Queries.UpdateElNinoIndexONI(ctx, sqldb.UpdateElNinoIndexONIParams{
+							ID:  existing.ID,
+							Oni: f64Ptr(oniVal),
+						})
 					}
 				}
 			}
@@ -211,22 +221,21 @@ func SyncNOAAIndices() {
 				status, intensity := computeENSOStatus(nino34Anom)
 				summary := fmt.Sprintf("Medição semanal em tempo real da NOAA CPC. Anomalia na região Niño 3.4: %+.2f°C (%s %s).", nino34Anom, status, intensity)
 
-				var existing models.ElNinoIndex
-				if database.DB.Where("date = ?", date).First(&existing).RowsAffected == 0 {
-					newIndex := models.ElNinoIndex{
+				if _, err := database.Queries.GetElNinoIndexByDate(ctx, date); errors.Is(err, pgx.ErrNoRows) {
+					_, _ = database.Queries.CreateElNinoIndex(ctx, sqldb.CreateElNinoIndexParams{
 						Date:      date,
-						Nino12:    nino12Anom,
-						Nino3:     nino3Anom,
-						Nino34:    nino34Anom,
-						Nino4:     nino4Anom,
-						ONI:       nino34Anom,
+						Nino12:    f64Ptr(nino12Anom),
+						Nino3:     f64Ptr(nino3Anom),
+						Nino34:    f64Ptr(nino34Anom),
+						Nino4:     f64Ptr(nino4Anom),
+						Oni:       f64Ptr(nino34Anom),
+						Soi:       f64Ptr(0),
 						Status:    status,
-						Intensity: intensity,
-						Trend:     "Semanal Ativo",
-						Summary:   summary,
-						Source:    "NOAA CPC (wksst8110.for)",
-					}
-					database.DB.Create(&newIndex)
+						Intensity: strPtr(intensity),
+						Trend:     strPtr("Semanal Ativo"),
+						Summary:   strPtr(summary),
+						Source:    strPtr("NOAA CPC (wksst8110.for)"),
+					})
 					log.Printf("[ElNino Worker] Índice semanal em tempo real da NOAA gravado para %s (Niño 3.4: %+.2f°C)", date.Format("02/01/2006"), nino34Anom)
 				}
 			}
@@ -260,6 +269,7 @@ func computeENSOStatus(nino34 float64) (string, string) {
 
 // SyncNewsFeeds consome feeds RSS e adiciona notícias relevantes em tempo real ao banco
 func SyncNewsFeeds() {
+	ctx := context.Background()
 	feedURLs := []struct {
 		URL           string
 		DefaultSource string
@@ -333,19 +343,18 @@ func SyncNewsFeeds() {
 
 				pubDate := parseRSSDate(item.PubDate)
 
-				var existing models.ElNinoNews
-				if database.DB.Where("url = ?", link).First(&existing).RowsAffected == 0 {
-					news := models.ElNinoNews{
+				if _, err := database.Queries.GetElNinoNewsByURL(ctx, strPtr(link)); errors.Is(err, pgx.ErrNoRows) {
+					_, _ = database.Queries.CreateElNinoNews(ctx, sqldb.CreateElNinoNewsParams{
 						Title:       title,
 						Summary:     desc,
-						Content:     desc,
-						URL:         link,
+						Content:     strPtr(desc),
+						Url:         strPtr(link),
 						Source:      sourceName,
 						Category:    category,
-						Region:      region,
-						PublishedAt: pubDate,
-					}
-					database.DB.Create(&news)
+						Region:      strPtr(region),
+						ImageUrl:    strPtr(""),
+						PublishedAt: timePtr(pubDate),
+					})
 					log.Printf("[ElNino Worker] Nova notícia RSS gravada: %s (Fonte: %s)", title, sourceName)
 				}
 			}

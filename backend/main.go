@@ -1,7 +1,7 @@
 package main
 
 import (
-	"github.com/gofiber/fiber/v2/middleware/limiter"
+	"context"
 	"log"
 	"os"
 	"strings"
@@ -10,6 +10,7 @@ import (
 	"otornado-backend/internal/auth"
 	"otornado-backend/internal/database"
 	"otornado-backend/internal/handlers"
+	"otornado-backend/internal/migrations"
 	"otornado-backend/internal/models"
 	"otornado-backend/internal/resilience"
 	elninoservice "otornado-backend/internal/services/elnino"
@@ -17,6 +18,7 @@ import (
 	jwtware "github.com/gofiber/contrib/jwt"
 	"github.com/gofiber/fiber/v2"
 	"github.com/gofiber/fiber/v2/middleware/cors"
+	"github.com/gofiber/fiber/v2/middleware/limiter"
 	"github.com/joho/godotenv"
 )
 
@@ -38,8 +40,14 @@ func main() {
 		log.Println("AVISO: TURNSTILE_SECRET_KEY vazio; login e cadastro por e-mail ficam desativados")
 	}
 
-	// Conecta ao banco de dados
-	database.Connect()
+	// Conecta ao banco de dados e aplica migrações pendentes
+	ctx := context.Background()
+	pool := database.Connect(ctx)
+	defer pool.Close()
+
+	if err := migrations.Up(ctx, pool); err != nil {
+		log.Fatal("Failed to apply database migrations: ", err)
+	}
 
 	// Inicia rotina de sincronização em segundo plano do El Niño (NOAA + Notícias)
 	elninoservice.StartBackgroundSync()

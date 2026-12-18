@@ -4,13 +4,13 @@ import "time"
 
 // CodeHash identifies a browser secret within one survey; legacy individual records remain preserved.
 type SurveyParticipant struct {
-	SurveyID    string     `gorm:"index" json:"surveyId"`
-	Fingerprint string     `gorm:"size:64;index" json:"fingerprint"`
-	ID          string     `gorm:"primaryKey;size:36" json:"id"`
-	CodeHash    string     `gorm:"uniqueIndex;size:64;not null" json:"-"`
-	Definition  string     `gorm:"type:jsonb;not null" json:"definition"`
+	SurveyID    string     `json:"surveyId"`
+	Fingerprint string     `json:"fingerprint"`
+	ID          string     `json:"id"`
+	CodeHash    string     `json:"-"`
+	Definition  string     `json:"definition"`
 	Version     string     `json:"version"`
-	Answers     string     `gorm:"type:jsonb;not null;default:'{}'" json:"answers"`
+	Answers     string     `json:"answers"`
 	CreatedAt   time.Time  `json:"createdAt"`
 	StartsAt    *time.Time `json:"startsAt"`
 	ExpiresAt   time.Time  `json:"expiresAt"`
@@ -20,29 +20,29 @@ type SurveyParticipant struct {
 }
 
 type SurveyEvent struct {
-	ID            string    `gorm:"primaryKey;size:36" json:"id"`
-	ParticipantID string    `gorm:"index;not null" json:"participantId"`
+	ID            string    `json:"id"`
+	ParticipantID string    `json:"participantId"`
 	SessionID     string    `json:"sessionId"`
 	Kind          string    `json:"kind"`
 	QuestionID    string    `json:"questionId"`
-	Payload       string    `gorm:"type:jsonb;not null" json:"payload"`
-	CreatedAt     time.Time `gorm:"index" json:"receivedAt"`
+	Payload       string    `json:"payload"`
+	CreatedAt     time.Time `json:"receivedAt"`
 }
 
 // Editable templates; issued invitations retain immutable snapshots.
 type SurveyTemplate struct {
-	ID         string    `gorm:"primaryKey;size:36" json:"id"`
-	Definition string    `gorm:"type:jsonb;not null" json:"definition"`
+	ID         string    `json:"id"`
+	Definition string    `json:"definition"`
 	CreatedAt  time.Time `json:"createdAt"`
 	UpdatedAt  time.Time `json:"updatedAt"`
 }
 
 // One shared access code per template. Never include Code in research exports.
 type SurveyAccess struct {
-	ID         string     `gorm:"primaryKey;size:36" json:"id"`
-	TemplateID string     `gorm:"uniqueIndex;not null" json:"templateId"`
-	Code       string     `gorm:"uniqueIndex;size:48;not null" json:"-"`
-	Definition string     `gorm:"type:jsonb;not null" json:"definition"`
+	ID         string     `json:"id"`
+	TemplateID string     `json:"templateId"`
+	Code       string     `json:"-"`
+	Definition string     `json:"definition"`
 	Version    string     `json:"version"`
 	StartsAt   *time.Time `json:"startsAt"`
 	ExpiresAt  time.Time  `json:"expiresAt"`

@@ -11,12 +11,13 @@ import (
 	_ "time/tzdata"
 	"unicode/utf8"
 
+	"otornado-backend/internal/database"
+	sqldb "otornado-backend/internal/db"
+	"otornado-backend/internal/models"
+
 	"github.com/gofiber/fiber/v2"
 	"github.com/google/uuid"
-	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
-	"otornado-backend/internal/database"
-	"otornado-backend/internal/models"
+	"github.com/jackc/pgx/v5"
 )
 
 type SurveyQuestion struct {
@@ -72,26 +73,49 @@ func CreateSurveyInvites(c *fiber.Ctx) error {
 	if err != nil {
 		return fiber.NewError(400, err.Error())
 	}
+	ctx := c.UserContext()
 	var access models.SurveyAccess
-	err = database.DB.Transaction(func(tx *gorm.DB) error {
-		var template models.SurveyTemplate
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&template, "id = ?", req.TemplateID).Error; err != nil {
+	err = database.WithTx(ctx, func(q *sqldb.Queries) error {
+		template, err := q.GetSurveyTemplateForUpdate(ctx, req.TemplateID)
+		if err != nil {
 			return fiber.NewError(404, "Questionário não encontrado.")
 		}
-		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("template_id = ?", template.ID).First(&access).Error
-		if errors.Is(err, gorm.ErrRecordNotFound) {
+		existing, err := q.GetSurveyAccessByTemplateIDForUpdate(ctx, template.ID)
+		if errors.Is(err, pgx.ErrNoRows) {
 			bytes := make([]byte, 24)
 			if _, err := rand.Read(bytes); err != nil {
 				return err
 			}
-			access = models.SurveyAccess{ID: uuid.NewString(), TemplateID: template.ID, Code: hex.EncodeToString(bytes), Definition: template.Definition, Version: surveyHash(template.Definition)}
+			access = models.SurveyAccess{
+				ID:         uuid.NewString(),
+				TemplateID: template.ID,
+				Code:       hex.EncodeToString(bytes),
+				Definition: string(template.Definition),
+				Version:    surveyHash(string(template.Definition)),
+			}
 		} else if err != nil {
 			return err
+		} else {
+			access = surveyAccessFromDB(existing)
 		}
 		access.StartsAt = &starts
 		access.ExpiresAt = expires
 		access.Revoked = false
-		return tx.Save(&access).Error
+		saved, err := q.UpsertSurveyAccess(ctx, sqldb.UpsertSurveyAccessParams{
+			ID:         access.ID,
+			TemplateID: access.TemplateID,
+			Code:       access.Code,
+			Definition: []byte(access.Definition),
+			Version:    strPtr(access.Version),
+			StartsAt:   access.StartsAt,
+			ExpiresAt:  timePtr(access.ExpiresAt),
+			Revoked:    boolPtr(access.Revoked),
+		})
+		if err != nil {
+			return err
+		}
+		access = surveyAccessFromDB(saved)
+		return nil
 	})
 	if err != nil {
 		var fe *fiber.Error
@@ -107,50 +131,70 @@ func accessDetails(a models.SurveyAccess) fiber.Map {
 	return fiber.Map{"id": a.ID, "templateId": a.TemplateID, "code": a.Code, "definition": a.Definition, "version": a.Version, "startsAt": a.StartsAt, "expiresAt": a.ExpiresAt, "revoked": a.Revoked}
 }
 func ListSurveyAccess(c *fiber.Ctx) error {
-	var rows []models.SurveyAccess
-	if err := database.DB.Order("created_at DESC").Find(&rows).Error; err != nil {
+	rows, err := database.Queries.ListSurveyAccesses(c.UserContext())
+	if err != nil {
 		return fiber.ErrInternalServerError
 	}
-	result := []fiber.Map{}
+	result := make([]fiber.Map, 0, len(rows))
 	for _, row := range rows {
-		result = append(result, accessDetails(row))
+		result = append(result, accessDetails(surveyAccessFromDB(row)))
 	}
 	c.Set("Cache-Control", "no-store")
 	return c.JSON(result)
 }
 func ListSurveyParticipants(c *fiber.Ctx) error {
-	var p []models.SurveyParticipant
-	if e := database.DB.Order("created_at DESC").Find(&p).Error; e != nil {
+	rows, err := database.Queries.ListSurveyParticipants(c.UserContext())
+	if err != nil {
 		return fiber.NewError(500, "Falha ao carregar participantes.")
+	}
+	p := make([]models.SurveyParticipant, len(rows))
+	for i, row := range rows {
+		p[i] = surveyParticipantFromDB(row)
 	}
 	c.Set("Cache-Control", "no-store")
 	return c.JSON(p)
 }
 func RevokeSurveyInvite(c *fiber.Ctx) error {
-	result := database.DB.Model(&models.SurveyAccess{}).Where("id = ?", c.Params("id")).Update("revoked", true)
-	if result.Error != nil {
+	affected, err := database.Queries.RevokeSurveyAccess(c.UserContext(), c.Params("id"))
+	if err != nil {
 		return fiber.NewError(500, "Falha ao revogar convite.")
 	}
-	if result.RowsAffected == 0 {
+	if affected == 0 {
 		return fiber.ErrNotFound
 	}
 	return c.SendStatus(204)
 }
 func ExportSurvey(c *fiber.Ctx) error {
+	ctx := c.UserContext()
 	var p []models.SurveyParticipant
 	var e []models.SurveyEvent
 	var surveys []models.SurveyAccess
-	err := database.DB.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Exec("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ").Error; err != nil {
+	err := database.WithTxOptions(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead}, func(q *sqldb.Queries) error {
+		pRows, err := q.ListSurveyParticipantsForExport(ctx)
+		if err != nil {
 			return err
 		}
-		if err := tx.Order("created_at, id").Find(&p).Error; err != nil {
+		p = make([]models.SurveyParticipant, len(pRows))
+		for i, row := range pRows {
+			p[i] = surveyParticipantFromDB(row)
+		}
+		eRows, err := q.ListSurveyEventsForExport(ctx)
+		if err != nil {
 			return err
 		}
-		if err := tx.Order("created_at, id").Find(&e).Error; err != nil {
+		e = make([]models.SurveyEvent, len(eRows))
+		for i, row := range eRows {
+			e[i] = surveyEventFromDB(row)
+		}
+		sRows, err := q.ListSurveyAccessesForExport(ctx)
+		if err != nil {
 			return err
 		}
-		return tx.Order("created_at, id").Find(&surveys).Error
+		surveys = make([]models.SurveyAccess, len(sRows))
+		for i, row := range sRows {
+			surveys[i] = surveyAccessFromDB(row)
+		}
+		return nil
 	})
 	if err != nil {
 		return fiber.NewError(500, "Falha ao exportar dados.")
@@ -195,15 +239,17 @@ func SurveyAction(c *fiber.Ctx) error {
 			return fiber.NewError(400, "Fingerprint inválido.")
 		}
 	}
+	ctx := c.UserContext()
 	var result fiber.Map
-	err := database.DB.Transaction(func(tx *gorm.DB) error {
-		var access models.SurveyAccess
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("code = ?", credential).First(&access).Error; err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
+	err := database.WithTx(ctx, func(q *sqldb.Queries) error {
+		accessRow, err := q.GetSurveyAccessByCodeForUpdate(ctx, credential)
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
 				return fiber.NewError(401, "ID inválido ou indisponível.")
 			}
 			return err
 		}
+		access := surveyAccessFromDB(accessRow)
 		if access.Revoked || !time.Now().Before(access.ExpiresAt) {
 			return fiber.NewError(403, "Survey expirado ou revogado.")
 		}
@@ -212,17 +258,36 @@ func SurveyAction(c *fiber.Ctx) error {
 		}
 		browserHash := surveyHash(access.ID + ":" + req.BrowserToken)
 		var p models.SurveyParticipant
-		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("code_hash = ? AND survey_id = ?", browserHash, access.ID).First(&p).Error
-		if errors.Is(err, gorm.ErrRecordNotFound) {
+		pRow, err := q.GetSurveyParticipantForUpdate(ctx, sqldb.GetSurveyParticipantForUpdateParams{
+			CodeHash: browserHash,
+			SurveyID: strPtr(access.ID),
+		})
+		if errors.Is(err, pgx.ErrNoRows) {
 			if req.Action != "open" {
 				return fiber.NewError(403, "Acesse o survey antes de responder.")
 			}
-			p = models.SurveyParticipant{ID: uuid.NewString(), SurveyID: access.ID, CodeHash: browserHash, Definition: access.Definition, Version: access.Version, Answers: "{}", StartsAt: access.StartsAt, ExpiresAt: access.ExpiresAt}
-			if err := tx.Create(&p).Error; err != nil {
+			created, err := q.CreateSurveyParticipant(ctx, sqldb.CreateSurveyParticipantParams{
+				ID:          uuid.NewString(),
+				SurveyID:    strPtr(access.ID),
+				Fingerprint: strPtr(""),
+				CodeHash:    browserHash,
+				Definition:  []byte(access.Definition),
+				Version:     strPtr(access.Version),
+				Answers:     []byte("{}"),
+				StartsAt:    access.StartsAt,
+				ExpiresAt:   timePtr(access.ExpiresAt),
+				ConsentedAt: nil,
+				SubmittedAt: nil,
+				Revoked:     boolPtr(false),
+			})
+			if err != nil {
 				return err
 			}
+			p = surveyParticipantFromDB(created)
 		} else if err != nil {
 			return err
+		} else {
+			p = surveyParticipantFromDB(pRow)
 		}
 		if p.Revoked {
 			return fiber.ErrForbidden
@@ -236,15 +301,14 @@ func SurveyAction(c *fiber.Ctx) error {
 			return e
 		}
 		result = fiber.Map{"surveyId": p.SurveyID, "participantId": p.ID, "definition": d, "version": p.Version, "answers": answers, "consentedAt": p.ConsentedAt, "submittedAt": p.SubmittedAt}
-		var prior models.SurveyEvent
-		e := tx.Where("id = ?", req.EventID).First(&prior).Error
+		prior, e := q.GetSurveyEventByID(ctx, req.EventID)
 		if e == nil {
 			if prior.ParticipantID != p.ID {
 				return fiber.ErrConflict
 			}
 			return nil
 		}
-		if !errors.Is(e, gorm.ErrRecordNotFound) {
+		if !errors.Is(e, pgx.ErrNoRows) {
 			return e
 		}
 		now := time.Now().UTC()
@@ -268,19 +332,19 @@ func SurveyAction(c *fiber.Ctx) error {
 			payload["version"] = p.Version
 			payload["fingerprintVersion"] = "browser-signals-v1"
 		case "answer":
-			var q *SurveyQuestion
+			var qItem *SurveyQuestion
 			for i := range d.Questions {
 				if d.Questions[i].ID == req.QuestionID {
-					q = &d.Questions[i]
+					qItem = &d.Questions[i]
 					break
 				}
 			}
-			if q == nil || utf8.RuneCountInString(req.Value) > 4000 {
+			if qItem == nil || utf8.RuneCountInString(req.Value) > 4000 {
 				return fiber.NewError(400, "Resposta inválida.")
 			}
-			if q.Type == "choice" && req.Value != "" {
+			if qItem.Type == "choice" && req.Value != "" {
 				valid := false
-				for _, o := range q.Options {
+				for _, o := range qItem.Options {
 					if o == req.Value {
 						valid = true
 					}
@@ -289,9 +353,9 @@ func SurveyAction(c *fiber.Ctx) error {
 					return fiber.NewError(400, "Opção inválida.")
 				}
 			}
-			payload["previous"] = answers[q.ID]
+			payload["previous"] = answers[qItem.ID]
 			payload["value"] = req.Value
-			answers[q.ID] = req.Value
+			answers[qItem.ID] = req.Value
 			b, _ := json.Marshal(answers)
 			p.Answers = string(b)
 		case "question_view", "visible", "hidden", "heartbeat":
@@ -299,8 +363,8 @@ func SurveyAction(c *fiber.Ctx) error {
 				return fiber.ErrBadRequest
 			}
 			valid := false
-			for _, q := range d.Questions {
-				if q.ID == req.QuestionID {
+			for _, qItem := range d.Questions {
+				if qItem.ID == req.QuestionID {
 					valid = true
 				}
 			}
@@ -309,8 +373,8 @@ func SurveyAction(c *fiber.Ctx) error {
 			}
 			payload["elapsedMs"] = req.ElapsedMS
 		case "submit":
-			for _, q := range d.Questions {
-				if q.Required && strings.TrimSpace(answers[q.ID]) == "" {
+			for _, qItem := range d.Questions {
+				if qItem.Required && strings.TrimSpace(answers[qItem.ID]) == "" {
 					return fiber.NewError(400, "Responda todas as perguntas obrigatórias.")
 				}
 			}
@@ -319,11 +383,25 @@ func SurveyAction(c *fiber.Ctx) error {
 			return fiber.NewError(400, "Evento inválido.")
 		}
 		b, _ := json.Marshal(payload)
-		event := models.SurveyEvent{ID: req.EventID, ParticipantID: p.ID, SessionID: req.SessionID, Kind: req.Action, QuestionID: req.QuestionID, Payload: string(b), CreatedAt: now}
-		if e := tx.Create(&event).Error; e != nil {
+		if _, e := q.CreateSurveyEvent(ctx, sqldb.CreateSurveyEventParams{
+			ID:            req.EventID,
+			ParticipantID: p.ID,
+			SessionID:     strPtr(req.SessionID),
+			Kind:          strPtr(req.Action),
+			QuestionID:    strPtr(req.QuestionID),
+			Payload:       b,
+			CreatedAt:     timePtr(now),
+		}); e != nil {
 			return e
 		}
-		if e := tx.Save(&p).Error; e != nil {
+		if _, e := q.UpdateSurveyParticipant(ctx, sqldb.UpdateSurveyParticipantParams{
+			ID:          p.ID,
+			Fingerprint: strPtr(p.Fingerprint),
+			Answers:     []byte(p.Answers),
+			ConsentedAt: p.ConsentedAt,
+			SubmittedAt: p.SubmittedAt,
+			Revoked:     boolPtr(p.Revoked),
+		}); e != nil {
 			return e
 		}
 		result["consentedAt"] = p.ConsentedAt
@@ -341,11 +419,15 @@ func SurveyAction(c *fiber.Ctx) error {
 }
 
 func ListSurveyTemplates(c *fiber.Ctx) error {
-	var rows []models.SurveyTemplate
-	if err := database.DB.Order("updated_at DESC").Find(&rows).Error; err != nil {
+	rows, err := database.Queries.ListSurveyTemplates(c.UserContext())
+	if err != nil {
 		return fiber.ErrInternalServerError
 	}
-	return c.JSON(rows)
+	out := make([]models.SurveyTemplate, len(rows))
+	for i, row := range rows {
+		out[i] = surveyTemplateFromDB(row)
+	}
+	return c.JSON(out)
 }
 func SaveSurveyTemplate(c *fiber.Ctx) error {
 	var d SurveyDefinition
@@ -353,22 +435,40 @@ func SaveSurveyTemplate(c *fiber.Ctx) error {
 		return fiber.NewError(400, "Revise o título, consentimento e perguntas.")
 	}
 	b, _ := json.Marshal(d)
-	row := models.SurveyTemplate{Definition: string(b)}
-	err := database.DB.Transaction(func(tx *gorm.DB) error {
-		if c.Params("id") != "" {
-			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&row, "id = ?", c.Params("id")).Error; err != nil {
+	ctx := c.UserContext()
+	var row models.SurveyTemplate
+	err := database.WithTx(ctx, func(q *sqldb.Queries) error {
+		if id := c.Params("id"); id != "" {
+			if _, err := q.GetSurveyTemplateForUpdate(ctx, id); err != nil {
 				return fiber.ErrNotFound
 			}
 			// Update the published definition atomically; participant snapshots stay immutable.
-			if err := tx.Model(&models.SurveyAccess{}).Where("template_id = ?", row.ID).
-				Updates(map[string]interface{}{"definition": string(b), "version": surveyHash(string(b))}).Error; err != nil {
+			if err := q.UpdateSurveyAccessDefinitionByTemplateID(ctx, sqldb.UpdateSurveyAccessDefinitionByTemplateIDParams{
+				TemplateID: id,
+				Definition: b,
+				Version:    strPtr(surveyHash(string(b))),
+			}); err != nil {
 				return err
 			}
-			row.Definition = string(b)
-		} else {
-			row.ID = uuid.NewString()
+			updated, err := q.UpdateSurveyTemplate(ctx, sqldb.UpdateSurveyTemplateParams{
+				ID:         id,
+				Definition: b,
+			})
+			if err != nil {
+				return err
+			}
+			row = surveyTemplateFromDB(updated)
+			return nil
 		}
-		return tx.Save(&row).Error
+		created, err := q.CreateSurveyTemplate(ctx, sqldb.CreateSurveyTemplateParams{
+			ID:         uuid.NewString(),
+			Definition: b,
+		})
+		if err != nil {
+			return err
+		}
+		row = surveyTemplateFromDB(created)
+		return nil
 	})
 	if err != nil {
 		var fe *fiber.Error
@@ -381,11 +481,11 @@ func SaveSurveyTemplate(c *fiber.Ctx) error {
 	return c.JSON(row)
 }
 func DeleteSurveyTemplate(c *fiber.Ctx) error {
-	result := database.DB.Delete(&models.SurveyTemplate{}, "id = ?", c.Params("id"))
-	if result.Error != nil {
+	affected, err := database.Queries.DeleteSurveyTemplate(c.UserContext(), c.Params("id"))
+	if err != nil {
 		return fiber.ErrInternalServerError
 	}
-	if result.RowsAffected == 0 {
+	if affected == 0 {
 		return fiber.ErrNotFound
 	}
 	return c.SendStatus(204)

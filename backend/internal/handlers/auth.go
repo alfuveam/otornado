@@ -9,6 +9,7 @@ import (
 
 	"otornado-backend/internal/auth"
 	"otornado-backend/internal/database"
+	sqldb "otornado-backend/internal/db"
 	"otornado-backend/internal/models"
 
 	"github.com/gofiber/fiber/v2"
@@ -49,22 +50,29 @@ func AuthGoogleVerifyHandler(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "Invalid Google token"})
 	}
 
+	ctx := c.UserContext()
 	// Check if user exists in DB
 	var user models.User
-	result := database.DB.Where("provider = ? AND provider_id = ?", "google", googleUser.Sub).First(&user)
-	
-	if result.Error != nil {
+	row, err := database.Queries.GetUserByProvider(ctx, sqldb.GetUserByProviderParams{
+		Provider:   strPtr("google"),
+		ProviderID: strPtr(googleUser.Sub),
+	})
+	if err != nil {
 		// User does not exist, create a new one
-		user = models.User{
+		created, createErr := database.Queries.CreateUser(ctx, sqldb.CreateUserParams{
 			Name:       googleUser.Name,
 			Email:      googleUser.Email,
-			Provider:   "google",
-			ProviderID: googleUser.Sub,
-			Role:       models.RoleUser,
-		}
-		if err := database.DB.Create(&user).Error; err != nil {
+			Password:   "",
+			Role:       int32Ptr(models.RoleUser),
+			Provider:   strPtr("google"),
+			ProviderID: strPtr(googleUser.Sub),
+		})
+		if createErr != nil {
 			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to create user"})
 		}
+		user = userFromDB(created)
+	} else {
+		user = userFromDB(row)
 	}
 
 	// Generate JWT
@@ -92,10 +100,10 @@ func allowedGoogleAudience(aud string) bool {
 func AuthMeHandler(c *fiber.Ctx) error {
 	userID := auth.GetUserIDFromContext(c)
 
-	var user models.User
-	if err := database.DB.First(&user, "id = ?", userID).Error; err != nil {
+	row, err := database.Queries.GetUserByID(c.UserContext(), userID)
+	if err != nil {
 		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "User not found"})
 	}
 
-	return c.JSON(user)
+	return c.JSON(userFromDB(row))
 }

@@ -15,10 +15,11 @@ func CheckActiveUserMiddleware(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "Não autenticado"})
 	}
 
-	var user models.User
-	if err := database.DB.First(&user, "id = ?", userID).Error; err != nil {
+	row, err := database.Queries.GetUserByID(c.UserContext(), userID)
+	if err != nil {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "Usuário não encontrado"})
 	}
+	user := userFromDB(row)
 
 	if user.IsBlocked {
 		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{
@@ -51,9 +52,11 @@ func RequireRoleMiddleware(allowedRoles ...int) fiber.Handler {
 			if userID == "" {
 				return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "Não autenticado"})
 			}
-			if err := database.DB.First(&user, "id = ?", userID).Error; err != nil {
+			row, err := database.Queries.GetUserByID(c.UserContext(), userID)
+			if err != nil {
 				return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "Usuário não encontrado"})
 			}
+			user = userFromDB(row)
 			c.Locals("user_model", user)
 		}
 

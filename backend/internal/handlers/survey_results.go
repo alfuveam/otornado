@@ -7,10 +7,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gofiber/fiber/v2"
-	"gorm.io/gorm"
 	"otornado-backend/internal/database"
+	sqldb "otornado-backend/internal/db"
 	"otornado-backend/internal/models"
+
+	"github.com/gofiber/fiber/v2"
+	"github.com/jackc/pgx/v5"
 )
 
 type SurveyResultOption struct {
@@ -56,19 +58,33 @@ type SurveyResults struct {
 }
 
 func GetSurveyResults(c *fiber.Ctx) error {
+	ctx := c.UserContext()
 	var survey models.SurveyAccess
 	var participants []models.SurveyParticipant
-	err := database.DB.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Exec("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ").Error; err != nil {
+	err := database.WithTxOptions(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead}, func(q *sqldb.Queries) error {
+		sRow, err := q.GetSurveyAccessByID(ctx, c.Params("id"))
+		if err != nil {
 			return err
 		}
-		if err := tx.First(&survey, "id = ?", c.Params("id")).Error; err != nil {
-			return err
-		}
+		survey = surveyAccessFromDB(sRow)
 		// No browser credentials, fingerprints or telemetry payloads are needed for these aggregates.
-		return tx.Select("version", "definition", "answers", "consented_at", "submitted_at").Where("survey_id = ?", survey.ID).Order("created_at, id").Find(&participants).Error
+		pRows, err := q.ListSurveyParticipantsForResults(ctx, strPtr(survey.ID))
+		if err != nil {
+			return err
+		}
+		participants = make([]models.SurveyParticipant, len(pRows))
+		for i, row := range pRows {
+			participants[i] = models.SurveyParticipant{
+				Version:     strVal(row.Version),
+				Definition:  string(row.Definition),
+				Answers:     string(row.Answers),
+				ConsentedAt: row.ConsentedAt,
+				SubmittedAt: row.SubmittedAt,
+			}
+		}
+		return nil
 	})
-	if errors.Is(err, gorm.ErrRecordNotFound) {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return fiber.ErrNotFound
 	}
 	if err != nil {

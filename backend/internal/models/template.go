@@ -14,23 +14,23 @@ type TemplateSkill struct {
 // Template is a reusable, public document pattern. Its pages are stored as a
 // snapshot, so later edits to the source report never change the pattern.
 type Template struct {
-	ID             string          `gorm:"primaryKey;type:uuid;default:gen_random_uuid()" json:"id"`
+	ID             string          `json:"id"`
 	Title          string          `json:"title"`
 	Description    string          `json:"description"`
-	SearchText     string          `gorm:"type:text" json:"-"`
-	SourceReportID string          `gorm:"type:uuid" json:"sourceReportId"`
-	CreatedByID    string          `gorm:"type:uuid;not null;index" json:"createdById"`
-	CreatedBy      User            `gorm:"foreignKey:CreatedByID" json:"createdBy"`
-	Pages          []ReportPage    `gorm:"type:jsonb;serializer:json" json:"pages"`
-	Skills         []TemplateSkill `gorm:"type:jsonb;serializer:json" json:"skills"`
-	Translations   Translations    `gorm:"type:jsonb;serializer:json" json:"translations"`
-	DocumentType   string          `gorm:"default:'boletim'" json:"documentType"`
+	SearchText     string          `json:"-"`
+	SourceReportID string          `json:"sourceReportId"`
+	CreatedByID    string          `json:"createdById"`
+	CreatedBy      User            `json:"createdBy"`
+	Pages          []ReportPage    `json:"pages"`
+	Skills         []TemplateSkill `json:"skills"`
+	Translations   Translations    `json:"translations"`
+	DocumentType   string          `json:"documentType"`
 	// Language is the language the model is written in (pt-BR, en or es).
-	Language      string  `gorm:"type:varchar(10);not null;default:'pt-BR';index" json:"language"`
-	PaperWidthMM  float64 `gorm:"default:210" json:"paperWidthMm"`
-	PaperHeightMM float64 `gorm:"default:297" json:"paperHeightMm"`
+	Language      string  `json:"language"`
+	PaperWidthMM  float64 `json:"paperWidthMm"`
+	PaperHeightMM float64 `json:"paperHeightMm"`
 	// Version is the number of the currently published TemplateVersion.
-	Version   int       `gorm:"not null;default:1" json:"version"`
+	Version   int       `json:"version"`
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`
 }
@@ -48,21 +48,21 @@ type CreateTemplateRequest struct {
 // every time the template changes (edit, publish from the editor or restore),
 // so authors can review and roll back previous states.
 type TemplateVersion struct {
-	ID            string          `gorm:"primaryKey;type:uuid;default:gen_random_uuid()" json:"id"`
-	TemplateID    string          `gorm:"type:uuid;not null;uniqueIndex:idx_template_versions_template_version" json:"templateId"`
-	Version       int             `gorm:"not null;uniqueIndex:idx_template_versions_template_version" json:"version"`
+	ID            string          `json:"id"`
+	TemplateID    string          `json:"templateId"`
+	Version       int             `json:"version"`
 	Title         string          `json:"title"`
 	Description   string          `json:"description"`
 	Note          string          `json:"note"`
-	Pages         []ReportPage    `gorm:"type:jsonb;serializer:json" json:"pages"`
-	Skills        []TemplateSkill `gorm:"type:jsonb;serializer:json" json:"skills"`
-	Translations  Translations    `gorm:"type:jsonb;serializer:json" json:"translations"`
+	Pages         []ReportPage    `json:"pages"`
+	Skills        []TemplateSkill `json:"skills"`
+	Translations  Translations    `json:"translations"`
 	DocumentType  string          `json:"documentType"`
-	Language      string          `gorm:"type:varchar(10);not null;default:'pt-BR'" json:"language"`
+	Language      string          `json:"language"`
 	PaperWidthMM  float64         `json:"paperWidthMm"`
 	PaperHeightMM float64         `json:"paperHeightMm"`
-	CreatedByID   string          `gorm:"type:uuid" json:"createdById"`
-	CreatedBy     User            `gorm:"foreignKey:CreatedByID" json:"createdBy"`
+	CreatedByID   string          `json:"createdById"`
+	CreatedBy     User            `json:"createdBy"`
 	CreatedAt     time.Time       `json:"createdAt"`
 }
 

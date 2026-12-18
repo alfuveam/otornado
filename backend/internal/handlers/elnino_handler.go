@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"otornado-backend/internal/database"
+	sqldb "otornado-backend/internal/db"
 	"otornado-backend/internal/models"
 	elninoservice "otornado-backend/internal/services/elnino"
 
@@ -14,14 +15,23 @@ import (
 
 // GetElNinoStatusHandler retorna o status mais recente do ENOS e histórico
 func GetElNinoStatusHandler(c *fiber.Ctx) error {
+	ctx := c.UserContext()
 	var latestIndex models.ElNinoIndex
-	if err := database.DB.Order("date DESC").First(&latestIndex).Error; err != nil || latestIndex.ID == 0 {
+	row, err := database.Queries.GetLatestElNinoIndex(ctx)
+	if err != nil || row.ID == 0 {
 		elninoservice.SeedInitialDataIfNeeded()
-		database.DB.Order("date DESC").First(&latestIndex)
+		if retry, retryErr := database.Queries.GetLatestElNinoIndex(ctx); retryErr == nil {
+			latestIndex = elNinoIndexFromDB(retry)
+		}
+	} else {
+		latestIndex = elNinoIndexFromDB(row)
 	}
 
-	var history []models.ElNinoIndex
-	database.DB.Order("date DESC").Limit(12).Find(&history)
+	rows, _ := database.Queries.ListElNinoIndices(ctx, 12)
+	history := make([]models.ElNinoIndex, len(rows))
+	for i, r := range rows {
+		history[i] = elNinoIndexFromDB(r)
+	}
 
 	// Inverter histórico para ordem cronológica (antigo -> recente)
 	for i, j := 0, len(history)-1; i < j; i, j = i+1, j-1 {
@@ -36,6 +46,7 @@ func GetElNinoStatusHandler(c *fiber.Ctx) error {
 
 // GetElNinoNewsHandler retorna as notícias do El Niño cadastradas no banco
 func GetElNinoNewsHandler(c *fiber.Ctx) error {
+	ctx := c.UserContext()
 	category := c.Query("category")
 	region := c.Query("region")
 	limitStr := c.Query("limit", "20")
@@ -44,19 +55,29 @@ func GetElNinoNewsHandler(c *fiber.Ctx) error {
 		limit = 20
 	}
 
-	query := database.DB.Model(&models.ElNinoNews{}).Order("published_at DESC")
-
+	var catParam, regParam *string
 	if category != "" && category != "Todas" {
-		query = query.Where("category = ?", category)
+		catParam = &category
 	}
 	if region != "" && region != "Todas" {
-		query = query.Where("region = ? OR region = 'Brasil'", region)
+		regParam = &region
 	}
 
-	var news []models.ElNinoNews
-	if err := query.Limit(limit).Find(&news).Error; err != nil || len(news) == 0 {
+	rows, err := database.Queries.ListElNinoNews(ctx, sqldb.ListElNinoNewsParams{
+		Limit:    int32(limit),
+		Category: catParam,
+		Region:   regParam,
+	})
+	if err != nil || len(rows) == 0 {
 		elninoservice.SeedInitialDataIfNeeded()
-		database.DB.Model(&models.ElNinoNews{}).Order("published_at DESC").Limit(limit).Find(&news)
+		rows, _ = database.Queries.ListElNinoNews(ctx, sqldb.ListElNinoNewsParams{
+			Limit: int32(limit),
+		})
+	}
+
+	news := make([]models.ElNinoNews, len(rows))
+	for i, r := range rows {
+		news[i] = elNinoNewsFromDB(r)
 	}
 
 	return c.JSON(news)

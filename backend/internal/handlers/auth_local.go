@@ -8,11 +8,12 @@ import (
 
 	"otornado-backend/internal/auth"
 	"otornado-backend/internal/database"
+	sqldb "otornado-backend/internal/db"
 	"otornado-backend/internal/models"
 
 	"github.com/gofiber/fiber/v2"
+	"github.com/jackc/pgx/v5/pgconn"
 	"golang.org/x/crypto/bcrypt"
-	"gorm.io/gorm"
 )
 
 const (
@@ -97,9 +98,9 @@ func AuthRegisterHandler(c *fiber.Ctx) error {
 		return err
 	}
 
+	ctx := c.UserContext()
 	// lower(email): contas do Google gravaram o e-mail como veio do Google.
-	var count int64
-	database.DB.Model(&models.User{}).Where("lower(email) = ?", req.Email).Count(&count)
+	count, _ := database.Queries.CountUsersByLowerEmail(ctx, req.Email)
 	if count > 0 {
 		return c.Status(fiber.StatusConflict).JSON(fiber.Map{"error": "Este e-mail já está cadastrado"})
 	}
@@ -109,19 +110,22 @@ func AuthRegisterHandler(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Falha ao criar a conta"})
 	}
 
-	user := models.User{
-		Name:     req.Name,
-		Email:    req.Email,
-		Password: string(hash),
-		Provider: "local",
-		Role:     models.RoleUser,
-	}
-	if err := database.DB.Create(&user).Error; err != nil {
-		if errors.Is(err, gorm.ErrDuplicatedKey) || strings.Contains(err.Error(), "duplicate key") {
+	created, err := database.Queries.CreateUser(ctx, sqldb.CreateUserParams{
+		Name:       req.Name,
+		Email:      req.Email,
+		Password:   string(hash),
+		Role:       int32Ptr(models.RoleUser),
+		Provider:   strPtr("local"),
+		ProviderID: strPtr(""),
+	})
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if (errors.As(err, &pgErr) && pgErr.Code == "23505") || strings.Contains(err.Error(), "duplicate key") {
 			return c.Status(fiber.StatusConflict).JSON(fiber.Map{"error": "Este e-mail já está cadastrado"})
 		}
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Falha ao criar a conta"})
 	}
+	user := userFromDB(created)
 
 	token, err := auth.GenerateJWT(user.ID)
 	if err != nil {
@@ -147,12 +151,12 @@ func AuthLoginHandler(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "E-mail ou senha incorretos"})
 	}
 
-	var user models.User
-	err := database.DB.Where("lower(email) = ? AND provider = ?", req.Email, "local").First(&user).Error
-	if err != nil || user.Password == "" || len(req.Password) > maxPasswordBytes {
+	row, err := database.Queries.GetLocalUserByEmail(c.UserContext(), req.Email)
+	if err != nil || row.Password == "" || len(req.Password) > maxPasswordBytes {
 		_ = bcrypt.CompareHashAndPassword(dummyHash, []byte(req.Password))
 		return invalid()
 	}
+	user := userFromDB(row)
 	if bcrypt.CompareHashAndPassword([]byte(user.Password), []byte(req.Password)) != nil {
 		return invalid()
 	}
