@@ -107,7 +107,7 @@
           <!-- Page Content (Rich HTML) -->
           <div 
             class="report-html-content"
-            v-html="page.content"
+            v-html="sanitizeHtml(page.content)"
           ></div>
         </div>
       </div>

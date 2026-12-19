@@ -47,7 +47,7 @@
           <div class="relative w-full bg-gray-100 overflow-hidden flex justify-center items-start p-4" style="height: 300px;">
             <template v-if="getReportPreview(report)">
               <div class="w-full h-full bg-white p-4 shadow-sm border border-gray-200 rounded text-xs overflow-hidden leading-relaxed text-gray-800 pointer-events-none group-hover:border-blue-300 transition-colors">
-                <div v-html="getReportPreview(report)" class="report-html-content text-xs"></div>
+                <div v-html="sanitizeHtml(getReportPreview(report))" class="report-html-content text-xs"></div>
               </div>
               <!-- Gradient overlay for smooth fade -->
               <div class="absolute bottom-0 left-0 w-full h-20 bg-gradient-to-t from-gray-100 via-gray-100/80 to-transparent pointer-events-none flex items-end justify-center pb-2">

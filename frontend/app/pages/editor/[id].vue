@@ -479,7 +479,7 @@
             </div>
 
             <!-- Page Content (Rich HTML) -->
-            <div class="report-html-content flex-1 overflow-hidden" v-html="page.content"></div>
+            <div class="report-html-content flex-1 overflow-hidden" v-html="sanitizeHtml(page.content)"></div>
           </div>
         </div>
 

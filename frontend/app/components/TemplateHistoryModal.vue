@@ -52,7 +52,7 @@
               <div class="px-3 py-2 border-b text-xs font-bold text-gray-600 uppercase">
                 {{ [page.sectionTitle, page.subSectionTitle, page.title].filter(Boolean).join(' › ') || $t('common.pageN', { n: i + 1 }) }}
               </div>
-              <div class="report-html-content p-4 text-sm text-gray-900 overflow-x-auto" v-html="page.content"></div>
+              <div class="report-html-content p-4 text-sm text-gray-900 overflow-x-auto" v-html="sanitizeHtml(page.content)"></div>
             </section>
           </div>
         </div>
