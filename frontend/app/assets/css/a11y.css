@@ -1,0 +1,56 @@
+/*
+ * Base de acessibilidade (WCAG 2.2) — vale para o site inteiro.
+ * - Foco visível só para quem navega pelo teclado (:focus-visible).
+ * - Respeita "reduzir movimento" do sistema operacional.
+ * - Estilo do link "Pular para o conteúdo" (components/SkipLink).
+ */
+:root {
+  --a11y-focus: #2563eb;
+}
+
+/* Controles: o anel aparece mesmo onde o componente usa outline-none. */
+:where(a[href], button, summary, select, [role='button'], [role='tab'], [role='menuitem'],
+  [tabindex]:not([tabindex='-1']), input[type='checkbox'], input[type='radio']):focus-visible {
+  outline: 2px solid var(--a11y-focus) !important;
+  outline-offset: 2px;
+}
+
+/* Campos de texto: só um padrão; o estilo de foco próprio do campo continua valendo. */
+:where(input, textarea, [contenteditable='true']):focus-visible {
+  outline: 2px solid var(--a11y-focus);
+  outline-offset: 1px;
+}
+
+/* Alvo do "pular para o conteúdo" recebe foco por script; não precisa de anel. */
+:where(main, h1, #main)[tabindex='-1']:focus {
+  outline: none;
+}
+
+.skip-link {
+  position: fixed;
+  top: 0.75rem;
+  left: 0.75rem;
+  z-index: 2147483647;
+  padding: 0.6rem 1rem;
+  border-radius: 4px;
+  background: #000;
+  color: #fff;
+  font-weight: 700;
+  text-decoration: none;
+  transform: translateY(-200%);
+}
+.skip-link:focus,
+.skip-link:focus-visible {
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

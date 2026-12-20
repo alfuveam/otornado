@@ -1,4 +1,5 @@
 <template>
+  <SkipLink />
   <Html :lang="head.htmlAttrs?.lang" :dir="head.htmlAttrs?.dir">
     <Head>
       <Title>{{ $t('app.name') }}</Title>

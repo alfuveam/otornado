@@ -62,7 +62,7 @@ export default defineNuxtConfig({
       fallbackLocale: 'pt-BR'
     }
   },
-  css: ['~/assets/css/main.css'],
+  css: ['~/assets/css/main.css', '~/assets/css/a11y.css'],
   compatibilityDate: '2024-04-03',
   vite: {
     server: {
