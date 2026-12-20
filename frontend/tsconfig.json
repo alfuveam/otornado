@@ -1,18 +1,6 @@
 {
   // https://nuxt.com/docs/guide/concepts/typescript
-  "files": [],
-  "references": [
-    {
-      "path": "./.nuxt/tsconfig.app.json"
-    },
-    {
-      "path": "./.nuxt/tsconfig.server.json"
-    },
-    {
-      "path": "./.nuxt/tsconfig.shared.json"
-    },
-    {
-      "path": "./.nuxt/tsconfig.node.json"
-    }
-  ]
+  // Nuxt 3: o .nuxt gera só tsconfig.json/tsconfig.server.json (as referências
+  // tsconfig.app.json etc. são do Nuxt 4 e quebravam o build com arquivos .ts).
+  "extends": "./.nuxt/tsconfig.json"
 }
