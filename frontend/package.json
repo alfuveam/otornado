@@ -18,7 +18,7 @@
     "@capacitor/core": "^8.5.2",
     "@capacitor/filesystem": "^8.1.4",
     "@capacitor/ios": "^8.5.2",
-    "@capacitor/share": "^8.0.3",
+    "@capacitor/share": "^9.0.2",
     "@capgo/capacitor-social-login": "^8.5.12",
     "@nuxtjs/i18n": "^10.6.0",
     "@tiptap/extension-image": "^3.27.1",
