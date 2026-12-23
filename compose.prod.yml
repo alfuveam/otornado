@@ -8,6 +8,8 @@ services:
     container_name: otornado_backend_prod
     image: ghcr.io/alfuveam/otornado/otornado_backend:latest
     restart: always
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     # Processo vivo mas travado não sai sozinho (restart: só age quando ele morre):
     # o healthcheck marca "unhealthy" e o autoheal deste compose reinicia, pela label.
     labels:
@@ -44,6 +46,8 @@ services:
     container_name: otornado_frontend_prod
     image: ghcr.io/alfuveam/otornado/otornado_frontend:latest
     restart: always
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     # Processo vivo mas travado não sai sozinho (restart: só age quando ele morre):
     # o healthcheck marca "unhealthy" e o autoheal deste compose reinicia, pela label.
     labels:
