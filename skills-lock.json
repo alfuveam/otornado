@@ -193,6 +193,12 @@
       "skillPath": ".agents/skills/tiptap/SKILL.md",
       "computedHash": "88ea00fb5ca1fed01160dc0baec4767fa0279d037ed9c8ee20a6ea43eb28b8ea"
     },
+    "turnstile-spin": {
+      "source": "cloudflare/skills",
+      "sourceType": "github",
+      "skillPath": "skills/turnstile-spin/SKILL.md",
+      "computedHash": "a56d89eaa1c6de560e101c486170fd77c9317b02158a1fc3c77d2f8cac479922"
+    },
     "verification-before-completion": {
       "source": "obra/superpowers",
       "sourceType": "github",
