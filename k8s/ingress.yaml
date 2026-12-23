@@ -1,0 +1,31 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: otornado
+spec:
+  tls:
+  - hosts:
+    - otornado.com
+    - api.otornado.com
+    secretName: otornado-tls
+  rules:
+  - host: otornado.com
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: frontend
+            port:
+              number: 8202
+  - host: api.otornado.com
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: backend
+            port:
+              number: 8201

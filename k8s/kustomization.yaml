@@ -1,0 +1,14 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: otornado
+resources:
+- namespace.yaml
+- networkpolicy.yaml
+- backend.yaml
+- frontend.yaml
+- ingress.yaml
+images:
+- name: ghcr.io/alfuveam/otornado/otornado_backend
+  newTag: TROQUE_PELO_SHA
+- name: ghcr.io/alfuveam/otornado/otornado_frontend
+  newTag: TROQUE_PELO_SHA
