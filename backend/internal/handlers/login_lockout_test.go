@@ -15,6 +15,7 @@ import (
 	"otornado-backend/internal/auth"
 	"otornado-backend/internal/database"
 	"otornado-backend/internal/loginguard"
+	"otornado-backend/internal/migrations"
 
 	jwtware "github.com/gofiber/contrib/jwt"
 	"github.com/gofiber/fiber/v2"
@@ -28,7 +29,7 @@ func (captchaAlwaysOK) RoundTrip(*http.Request) (*http.Response, error) {
 	return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(bytes.NewBufferString(`{"success":true}`))}, nil
 }
 
-// TEST_DATABASE_URL (banco migrado) go test ./internal/handlers/ -run Lockout
+// TEST_DATABASE_URL=... go test ./internal/handlers/ -run Lockout
 func TestLoginLockout(t *testing.T) {
 	url := os.Getenv("TEST_DATABASE_URL")
 	if url == "" {
@@ -37,6 +38,9 @@ func TestLoginLockout(t *testing.T) {
 	ctx := context.Background()
 	db, err := pgxpool.New(ctx, url)
 	if err != nil {
+		t.Fatal(err)
+	}
+	if err := migrations.Up(ctx, db); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("TURNSTILE_SECRET_KEY", "x")

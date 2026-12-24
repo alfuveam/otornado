@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"otornado-backend/internal/migrations"
+
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -39,6 +41,9 @@ func TestLockout(t *testing.T) {
 	}
 	defer db.Close()
 	ctx := context.Background()
+	if err := migrations.Up(ctx, db); err != nil {
+		t.Fatal(err)
+	}
 	who := Subject("test-"+time.Now().Format(time.RFC3339Nano), "")
 	const ip, other = "203.0.113.7", "203.0.113.8"
 	t.Cleanup(func() {
