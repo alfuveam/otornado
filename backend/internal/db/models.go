@@ -41,6 +41,18 @@ type ElNinoNews struct {
 	UpdatedAt   *time.Time `json:"updated_at"`
 }
 
+type LoginFailure struct {
+	Subject      string    `json:"subject"`
+	Ip           string    `json:"ip"`
+	Failures     int32     `json:"failures"`
+	LastFailedAt time.Time `json:"last_failed_at"`
+}
+
+type LoginNotice struct {
+	Subject string    `json:"subject"`
+	SentAt  time.Time `json:"sent_at"`
+}
+
 type Report struct {
 	ID                string     `json:"id"`
 	Title             string     `json:"title"`

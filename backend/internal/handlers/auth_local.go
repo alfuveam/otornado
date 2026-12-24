@@ -9,9 +9,11 @@ import (
 	"otornado-backend/internal/auth"
 	"otornado-backend/internal/database"
 	sqldb "otornado-backend/internal/db"
+	"otornado-backend/internal/loginguard"
 	"otornado-backend/internal/models"
 
 	"github.com/gofiber/fiber/v2"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -151,15 +153,25 @@ func AuthLoginHandler(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "E-mail ou senha incorretos"})
 	}
 
+	ctx, db, ip, subject := c.UserContext(), database.Pool, ClientIP(c), loginguard.Subject("", req.Email)
+	if loginguard.Locked(ctx, db, subject, ip) {
+		return c.Status(fiber.StatusTooManyRequests).JSON(fiber.Map{"error": loginguard.Message})
+	}
+
 	row, err := database.Queries.GetLocalUserByEmail(c.UserContext(), req.Email)
 	if err != nil || row.Password == "" || len(req.Password) > maxPasswordBytes {
 		_ = bcrypt.CompareHashAndPassword(dummyHash, []byte(req.Password))
+		if err == nil || errors.Is(err, pgx.ErrNoRows) {
+			loginguard.Fail(ctx, db, subject, ip)
+		}
 		return invalid()
 	}
 	user := userFromDB(row)
 	if bcrypt.CompareHashAndPassword([]byte(user.Password), []byte(req.Password)) != nil {
+		loginguard.Fail(ctx, db, subject, ip)
 		return invalid()
 	}
+	loginguard.Reset(ctx, db, subject, ip)
 
 	token, err := auth.GenerateJWT(user.ID)
 	if err != nil {
