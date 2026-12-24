@@ -19,6 +19,9 @@ func CheckActiveUserMiddleware(c *fiber.Ctx) error {
 	if err != nil {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "Usuário não encontrado"})
 	}
+	if row.PasswordChangedAt != nil && auth.IssuedBefore(c, *row.PasswordChangedAt) {
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "Sua senha foi trocada. Entre de novo."})
+	}
 	user := userFromDB(row)
 
 	if user.IsBlocked {

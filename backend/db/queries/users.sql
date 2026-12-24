@@ -45,3 +45,23 @@ SET is_blocked = $2,
 WHERE id = $1
 RETURNING *;
 
+-- name: SetUserPassword :exec
+UPDATE users SET password = $2, password_changed_at = NOW(), updated_at = NOW()
+WHERE id = $1;
+
+-- name: SavePasswordRecovery :execrows
+-- Só troca o código depois de resend_before; com as tentativas esgotadas, só depois que ele vencer.
+INSERT INTO password_recoveries AS p (user_id, code_hash, created_at, expires_at)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (user_id) DO UPDATE
+SET code_hash = EXCLUDED.code_hash, attempts = 0, created_at = EXCLUDED.created_at, expires_at = EXCLUDED.expires_at
+WHERE p.expires_at <= EXCLUDED.created_at OR (p.attempts < sqlc.arg(max_attempts) AND p.created_at <= sqlc.arg(resend_before)::timestamptz);
+
+-- name: TryPasswordRecovery :one
+-- Conta a tentativa antes de conferir, para que pedidos em paralelo não passem do limite.
+UPDATE password_recoveries SET attempts = attempts + 1
+WHERE user_id = $1 AND expires_at > NOW() AND attempts < sqlc.arg(max_attempts)
+RETURNING code_hash;
+
+-- name: DeletePasswordRecovery :exec
+DELETE FROM password_recoveries WHERE user_id = $1;

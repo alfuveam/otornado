@@ -168,7 +168,9 @@ func AuthLoginHandler(c *fiber.Ctx) error {
 	}
 	user := userFromDB(row)
 	if bcrypt.CompareHashAndPassword([]byte(user.Password), []byte(req.Password)) != nil {
-		loginguard.Fail(ctx, db, subject, ip)
+		if loginguard.Fail(ctx, db, subject, ip) {
+			notifyLoginLocked(c, subject, user.Email, user.Name, ip)
+		}
 		return invalid()
 	}
 	loginguard.Reset(ctx, db, subject, ip)

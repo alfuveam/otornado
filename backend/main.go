@@ -78,6 +78,8 @@ func main() {
 	authLimiter := limiter.New(limiter.Config{Max: 10, Expiration: time.Minute, KeyGenerator: handlers.ClientIP})
 	app.Post("/v1/auth/register", authLimiter, handlers.AuthRegisterHandler)
 	app.Post("/v1/auth/login", authLimiter, handlers.AuthLoginHandler)
+	app.Post("/v1/auth/recovery", authLimiter, handlers.AuthRecoveryHandler)
+	app.Post("/v1/auth/recovery/reset", authLimiter, handlers.AuthRecoveryResetHandler)
 
 	// Public Report Routes
 	app.Get("/v1/reports/public", pub, handlers.GetPublicReportsHandler)

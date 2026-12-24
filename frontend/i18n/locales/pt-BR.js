@@ -79,7 +79,21 @@ export default {
       google: 'Entrar com Google',
       submit: 'Entrar com e-mail',
       noAccount: 'Não tem conta?',
-      signUp: 'Cadastre-se'
+      signUp: 'Cadastre-se',
+      forgot: 'Esqueci minha senha'
+    },
+    recover: {
+      title: 'Recuperar senha',
+      intro: 'Informe o e-mail da sua conta. Vamos enviar um código para você criar uma senha nova.',
+      send: 'Enviar código',
+      sent: 'Se este e-mail tiver uma conta com senha, o código chega em instantes e vale por {minutes} minutos. Confira também o spam.',
+      code: 'Código recebido por e-mail',
+      newPassword: 'Nova senha',
+      submit: 'Trocar senha',
+      otherEmail: 'Usar outro e-mail',
+      changed: 'Senha trocada. Entre com a senha nova.',
+      invalidCode: 'Código inválido ou expirado.',
+      backToLogin: 'Voltar para o login'
     },
     register: {
       title: 'Criar Conta',

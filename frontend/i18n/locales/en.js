@@ -79,7 +79,21 @@ export default {
       google: 'Sign in with Google',
       submit: 'Sign in with email',
       noAccount: "Don't have an account?",
-      signUp: 'Sign up'
+      signUp: 'Sign up',
+      forgot: 'Forgot my password'
+    },
+    recover: {
+      title: 'Recover password',
+      intro: 'Enter the email of your account. We will send you a code to create a new password.',
+      send: 'Send code',
+      sent: 'If this email has an account with a password, the code arrives shortly and is valid for {minutes} minutes. Check your spam folder too.',
+      code: 'Code received by email',
+      newPassword: 'New password',
+      submit: 'Change password',
+      otherEmail: 'Use another email',
+      changed: 'Password changed. Sign in with the new password.',
+      invalidCode: 'Invalid or expired code.',
+      backToLogin: 'Back to sign in'
     },
     register: {
       title: 'Create Account',
