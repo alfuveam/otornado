@@ -41,6 +41,32 @@ type ElNinoNews struct {
 	UpdatedAt   *time.Time `json:"updated_at"`
 }
 
+type LoginFailure struct {
+	Subject      string    `json:"subject"`
+	Ip           string    `json:"ip"`
+	Failures     int32     `json:"failures"`
+	LastFailedAt time.Time `json:"last_failed_at"`
+}
+
+type LoginKnownIp struct {
+	Subject     string    `json:"subject"`
+	Ip          string    `json:"ip"`
+	LastLoginAt time.Time `json:"last_login_at"`
+}
+
+type LoginNotice struct {
+	Subject string    `json:"subject"`
+	SentAt  time.Time `json:"sent_at"`
+}
+
+type PasswordRecovery struct {
+	UserID    string    `json:"user_id"`
+	CodeHash  string    `json:"code_hash"`
+	Attempts  int32     `json:"attempts"`
+	CreatedAt time.Time `json:"created_at"`
+	ExpiresAt time.Time `json:"expires_at"`
+}
+
 type Report struct {
 	ID                string     `json:"id"`
 	Title             string     `json:"title"`
@@ -175,4 +201,5 @@ type User struct {
 	IsBlocked           *bool      `json:"is_blocked"`
 	BlockReason         *string    `json:"block_reason"`
 	HidePdfsWhenBlocked *bool      `json:"hide_pdfs_when_blocked"`
+	PasswordChangedAt   *time.Time `json:"password_changed_at"`
 }

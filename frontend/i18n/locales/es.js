@@ -79,7 +79,21 @@ export default {
       google: 'Entrar con Google',
       submit: 'Entrar con correo electrónico',
       noAccount: '¿No tiene cuenta?',
-      signUp: 'Regístrese'
+      signUp: 'Regístrese',
+      forgot: 'Olvidé mi contraseña'
+    },
+    recover: {
+      title: 'Recuperar contraseña',
+      intro: 'Indique el correo electrónico de su cuenta. Le enviaremos un código para crear una contraseña nueva.',
+      send: 'Enviar código',
+      sent: 'Si este correo tiene una cuenta con contraseña, el código llega en instantes y vale por {minutes} minutos. Revise también el correo no deseado.',
+      code: 'Código recibido por correo',
+      newPassword: 'Nueva contraseña',
+      submit: 'Cambiar contraseña',
+      otherEmail: 'Usar otro correo',
+      changed: 'Contraseña cambiada. Entre con la contraseña nueva.',
+      invalidCode: 'Código inválido o vencido.',
+      backToLogin: 'Volver al inicio de sesión'
     },
     register: {
       title: 'Crear Cuenta',

@@ -25,6 +25,7 @@ func Init() {
 func GenerateJWT(userID string) (string, error) {
 	claims := jwt.MapClaims{
 		"user_id": userID,
+		"iat":     time.Now().Unix(),
 		"exp":     time.Now().Add(time.Hour * 72).Unix(),
 	}
 
@@ -38,6 +39,13 @@ func GetUserIDFromContext(c *fiber.Ctx) string {
 	claims := user.Claims.(jwt.MapClaims)
 	id := claims["user_id"].(string)
 	return id
+}
+
+// IssuedBefore reports whether the token in the context is older than t. Tokens without "iat"
+// predate the claim and count as older.
+func IssuedBefore(c *fiber.Ctx, t time.Time) bool {
+	iat, err := c.Locals("user").(*jwt.Token).Claims.GetIssuedAt()
+	return err != nil || iat == nil || iat.Unix() < t.Unix()
 }
 
 // GetOptionalUserID returns the user ID from the Authorization header on public

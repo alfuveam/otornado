@@ -7,6 +7,7 @@ package db
 
 import (
 	"context"
+	"time"
 )
 
 const countUsersByLowerEmail = `-- name: CountUsersByLowerEmail :one
@@ -24,7 +25,7 @@ func (q *Queries) CountUsersByLowerEmail(ctx context.Context, email string) (int
 const createUser = `-- name: CreateUser :one
 INSERT INTO users (name, email, password, role, provider, provider_id)
 VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, name, email, password, role, created_at, updated_at, provider, provider_id, is_blocked, block_reason, hide_pdfs_when_blocked
+RETURNING id, name, email, password, role, created_at, updated_at, provider, provider_id, is_blocked, block_reason, hide_pdfs_when_blocked, password_changed_at
 `
 
 type CreateUserParams struct {
@@ -59,12 +60,22 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.IsBlocked,
 		&i.BlockReason,
 		&i.HidePdfsWhenBlocked,
+		&i.PasswordChangedAt,
 	)
 	return i, err
 }
 
+const deletePasswordRecovery = `-- name: DeletePasswordRecovery :exec
+DELETE FROM password_recoveries WHERE user_id = $1
+`
+
+func (q *Queries) DeletePasswordRecovery(ctx context.Context, userID string) error {
+	_, err := q.db.Exec(ctx, deletePasswordRecovery, userID)
+	return err
+}
+
 const getLocalUserByEmail = `-- name: GetLocalUserByEmail :one
-SELECT id, name, email, password, role, created_at, updated_at, provider, provider_id, is_blocked, block_reason, hide_pdfs_when_blocked FROM users
+SELECT id, name, email, password, role, created_at, updated_at, provider, provider_id, is_blocked, block_reason, hide_pdfs_when_blocked, password_changed_at FROM users
 WHERE lower(email) = $1 AND provider = 'local'
 LIMIT 1
 `
@@ -85,12 +96,13 @@ func (q *Queries) GetLocalUserByEmail(ctx context.Context, email string) (User, 
 		&i.IsBlocked,
 		&i.BlockReason,
 		&i.HidePdfsWhenBlocked,
+		&i.PasswordChangedAt,
 	)
 	return i, err
 }
 
 const getUserByID = `-- name: GetUserByID :one
-SELECT id, name, email, password, role, created_at, updated_at, provider, provider_id, is_blocked, block_reason, hide_pdfs_when_blocked FROM users
+SELECT id, name, email, password, role, created_at, updated_at, provider, provider_id, is_blocked, block_reason, hide_pdfs_when_blocked, password_changed_at FROM users
 WHERE id = $1
 LIMIT 1
 `
@@ -111,12 +123,13 @@ func (q *Queries) GetUserByID(ctx context.Context, id string) (User, error) {
 		&i.IsBlocked,
 		&i.BlockReason,
 		&i.HidePdfsWhenBlocked,
+		&i.PasswordChangedAt,
 	)
 	return i, err
 }
 
 const getUserByProvider = `-- name: GetUserByProvider :one
-SELECT id, name, email, password, role, created_at, updated_at, provider, provider_id, is_blocked, block_reason, hide_pdfs_when_blocked FROM users
+SELECT id, name, email, password, role, created_at, updated_at, provider, provider_id, is_blocked, block_reason, hide_pdfs_when_blocked, password_changed_at FROM users
 WHERE provider = $1 AND provider_id = $2
 LIMIT 1
 `
@@ -142,12 +155,13 @@ func (q *Queries) GetUserByProvider(ctx context.Context, arg GetUserByProviderPa
 		&i.IsBlocked,
 		&i.BlockReason,
 		&i.HidePdfsWhenBlocked,
+		&i.PasswordChangedAt,
 	)
 	return i, err
 }
 
 const listUsers = `-- name: ListUsers :many
-SELECT id, name, email, password, role, created_at, updated_at, provider, provider_id, is_blocked, block_reason, hide_pdfs_when_blocked FROM users
+SELECT id, name, email, password, role, created_at, updated_at, provider, provider_id, is_blocked, block_reason, hide_pdfs_when_blocked, password_changed_at FROM users
 ORDER BY created_at DESC
 `
 
@@ -173,6 +187,7 @@ func (q *Queries) ListUsers(ctx context.Context) ([]User, error) {
 			&i.IsBlocked,
 			&i.BlockReason,
 			&i.HidePdfsWhenBlocked,
+			&i.PasswordChangedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -185,7 +200,7 @@ func (q *Queries) ListUsers(ctx context.Context) ([]User, error) {
 }
 
 const listUsersByIDs = `-- name: ListUsersByIDs :many
-SELECT id, name, email, password, role, created_at, updated_at, provider, provider_id, is_blocked, block_reason, hide_pdfs_when_blocked FROM users
+SELECT id, name, email, password, role, created_at, updated_at, provider, provider_id, is_blocked, block_reason, hide_pdfs_when_blocked, password_changed_at FROM users
 WHERE id = ANY($1::uuid[])
 `
 
@@ -211,6 +226,7 @@ func (q *Queries) ListUsersByIDs(ctx context.Context, dollar_1 []string) ([]User
 			&i.IsBlocked,
 			&i.BlockReason,
 			&i.HidePdfsWhenBlocked,
+			&i.PasswordChangedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -222,6 +238,73 @@ func (q *Queries) ListUsersByIDs(ctx context.Context, dollar_1 []string) ([]User
 	return items, nil
 }
 
+const savePasswordRecovery = `-- name: SavePasswordRecovery :execrows
+INSERT INTO password_recoveries AS p (user_id, code_hash, created_at, expires_at)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (user_id) DO UPDATE
+SET code_hash = EXCLUDED.code_hash, attempts = 0, created_at = EXCLUDED.created_at, expires_at = EXCLUDED.expires_at
+WHERE p.expires_at <= EXCLUDED.created_at OR (p.attempts < $5 AND p.created_at <= $6::timestamptz)
+`
+
+type SavePasswordRecoveryParams struct {
+	UserID       string    `json:"user_id"`
+	CodeHash     string    `json:"code_hash"`
+	CreatedAt    time.Time `json:"created_at"`
+	ExpiresAt    time.Time `json:"expires_at"`
+	MaxAttempts  int32     `json:"max_attempts"`
+	ResendBefore time.Time `json:"resend_before"`
+}
+
+// Só troca o código depois de resend_before; com as tentativas esgotadas, só depois que ele vencer.
+func (q *Queries) SavePasswordRecovery(ctx context.Context, arg SavePasswordRecoveryParams) (int64, error) {
+	result, err := q.db.Exec(ctx, savePasswordRecovery,
+		arg.UserID,
+		arg.CodeHash,
+		arg.CreatedAt,
+		arg.ExpiresAt,
+		arg.MaxAttempts,
+		arg.ResendBefore,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const setUserPassword = `-- name: SetUserPassword :exec
+UPDATE users SET password = $2, password_changed_at = NOW(), updated_at = NOW()
+WHERE id = $1
+`
+
+type SetUserPasswordParams struct {
+	ID       string `json:"id"`
+	Password string `json:"password"`
+}
+
+func (q *Queries) SetUserPassword(ctx context.Context, arg SetUserPasswordParams) error {
+	_, err := q.db.Exec(ctx, setUserPassword, arg.ID, arg.Password)
+	return err
+}
+
+const tryPasswordRecovery = `-- name: TryPasswordRecovery :one
+UPDATE password_recoveries SET attempts = attempts + 1
+WHERE user_id = $1 AND expires_at > NOW() AND attempts < $2
+RETURNING code_hash
+`
+
+type TryPasswordRecoveryParams struct {
+	UserID      string `json:"user_id"`
+	MaxAttempts int32  `json:"max_attempts"`
+}
+
+// Conta a tentativa antes de conferir, para que pedidos em paralelo não passem do limite.
+func (q *Queries) TryPasswordRecovery(ctx context.Context, arg TryPasswordRecoveryParams) (string, error) {
+	row := q.db.QueryRow(ctx, tryPasswordRecovery, arg.UserID, arg.MaxAttempts)
+	var code_hash string
+	err := row.Scan(&code_hash)
+	return code_hash, err
+}
+
 const updateUserBlockStatus = `-- name: UpdateUserBlockStatus :one
 UPDATE users
 SET is_blocked = $2,
@@ -229,7 +312,7 @@ SET is_blocked = $2,
     block_reason = $4,
     updated_at = NOW()
 WHERE id = $1
-RETURNING id, name, email, password, role, created_at, updated_at, provider, provider_id, is_blocked, block_reason, hide_pdfs_when_blocked
+RETURNING id, name, email, password, role, created_at, updated_at, provider, provider_id, is_blocked, block_reason, hide_pdfs_when_blocked, password_changed_at
 `
 
 type UpdateUserBlockStatusParams struct {
@@ -260,6 +343,7 @@ func (q *Queries) UpdateUserBlockStatus(ctx context.Context, arg UpdateUserBlock
 		&i.IsBlocked,
 		&i.BlockReason,
 		&i.HidePdfsWhenBlocked,
+		&i.PasswordChangedAt,
 	)
 	return i, err
 }
@@ -268,7 +352,7 @@ const updateUserRole = `-- name: UpdateUserRole :one
 UPDATE users
 SET role = $2, updated_at = NOW()
 WHERE id = $1
-RETURNING id, name, email, password, role, created_at, updated_at, provider, provider_id, is_blocked, block_reason, hide_pdfs_when_blocked
+RETURNING id, name, email, password, role, created_at, updated_at, provider, provider_id, is_blocked, block_reason, hide_pdfs_when_blocked, password_changed_at
 `
 
 type UpdateUserRoleParams struct {
@@ -292,6 +376,7 @@ func (q *Queries) UpdateUserRole(ctx context.Context, arg UpdateUserRoleParams) 
 		&i.IsBlocked,
 		&i.BlockReason,
 		&i.HidePdfsWhenBlocked,
+		&i.PasswordChangedAt,
 	)
 	return i, err
 }

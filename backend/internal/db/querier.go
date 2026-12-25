@@ -25,6 +25,7 @@ type Querier interface {
 	CreateTemplate(ctx context.Context, arg CreateTemplateParams) (Template, error)
 	CreateTemplateVersion(ctx context.Context, arg CreateTemplateVersionParams) (TemplateVersion, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
+	DeletePasswordRecovery(ctx context.Context, userID string) error
 	DeleteReport(ctx context.Context, id string) error
 	DeleteReportPagesByReportID(ctx context.Context, reportID string) error
 	DeleteReportPagesNotIn(ctx context.Context, arg DeleteReportPagesNotInParams) error
@@ -70,6 +71,11 @@ type Querier interface {
 	ListUsersByIDs(ctx context.Context, dollar_1 []string) ([]User, error)
 	MaxTemplateVersion(ctx context.Context, templateID string) (int32, error)
 	RevokeSurveyAccess(ctx context.Context, id string) (int64, error)
+	// Só troca o código depois de resend_before; com as tentativas esgotadas, só depois que ele vencer.
+	SavePasswordRecovery(ctx context.Context, arg SavePasswordRecoveryParams) (int64, error)
+	SetUserPassword(ctx context.Context, arg SetUserPasswordParams) error
+	// Conta a tentativa antes de conferir, para que pedidos em paralelo não passem do limite.
+	TryPasswordRecovery(ctx context.Context, arg TryPasswordRecoveryParams) (string, error)
 	UpdateElNinoIndexONI(ctx context.Context, arg UpdateElNinoIndexONIParams) error
 	UpdateReport(ctx context.Context, arg UpdateReportParams) (Report, error)
 	UpdateReportBlockStatus(ctx context.Context, arg UpdateReportBlockStatusParams) (Report, error)

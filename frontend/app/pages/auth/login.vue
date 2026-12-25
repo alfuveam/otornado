@@ -53,6 +53,10 @@
           >
         </div>
 
+        <p class="text-right text-sm">
+          <NuxtLink to="/auth/recuperar" class="text-[#003366] hover:underline">{{ $t('auth.login.forgot') }}</NuxtLink>
+        </p>
+
         <div ref="captchaEl" class="flex justify-center min-h-[65px]"></div>
 
         <p v-if="error" role="alert" class="text-sm text-red-600">{{ error }}</p>
@@ -148,9 +152,7 @@ const loginWithPassword = async () => {
     await fetchUser()
     router.push('/dashboard')
   } catch (e) {
-    error.value = e?.statusCode === 429
-      ? t('auth.tooManyAttempts')
-      : (e?.data?.error || t('auth.authError'))
+    error.value = e?.data?.error || t(e?.statusCode === 429 ? 'auth.tooManyAttempts' : 'auth.authError')
     resetCaptcha()
   } finally {
     loading.value = false
