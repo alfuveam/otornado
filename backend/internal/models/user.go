@@ -15,3 +15,13 @@ type User struct {
 	CreatedAt           time.Time `json:"createdAt"`
 	UpdatedAt           time.Time `json:"updatedAt"`
 }
+
+// Author é o autor mostrado em relatórios e modelos, que são públicos: só id e nome.
+// Email só é preenchido na lista da administração.
+type Author struct {
+	ID                  string `json:"id"`
+	Name                string `json:"name"`
+	Email               string `json:"email,omitempty"`
+	IsBlocked           bool   `json:"-"`
+	HidePDFsWhenBlocked bool   `json:"-"`
+}

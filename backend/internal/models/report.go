@@ -42,7 +42,7 @@ type Report struct {
 	PaperHeightMM float64 `json:"paperHeightMm"`
 
 	CreatedByID string `json:"createdById"`
-	CreatedBy   User   `json:"createdBy"`
+	CreatedBy   Author `json:"createdBy"`
 
 	Editors      []User          `json:"editors"`
 	Pages        []ReportPage    `json:"pages"`

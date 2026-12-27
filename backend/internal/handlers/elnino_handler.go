@@ -92,7 +92,7 @@ var (
 
 // SyncElNinoHandler permite forçar a sincronização dos dados da NOAA e feeds
 func SyncElNinoHandler(c *fiber.Ctx) error {
-	// Rota pública: sem o limite, qualquer um dispararia NOAA + feeds em loop.
+	// Sem o limite, qualquer conta dispararia NOAA + feeds em loop.
 	syncMu.Lock()
 	if time.Since(lastManualSync) < manualSyncCooldown {
 		syncMu.Unlock()
