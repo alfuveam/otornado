@@ -85,7 +85,6 @@ func userFromDB(u sqldb.User) models.User {
 		Name:                u.Name,
 		Email:               u.Email,
 		Password:            u.Password,
-		Role:                int32Val(u.Role, models.RoleUser),
 		Provider:            strVal(u.Provider),
 		ProviderID:          strVal(u.ProviderID),
 		IsBlocked:           boolVal(u.IsBlocked),
@@ -93,6 +92,15 @@ func userFromDB(u sqldb.User) models.User {
 		HidePDFsWhenBlocked: boolVal(u.HidePdfsWhenBlocked),
 		CreatedAt:           timeVal(u.CreatedAt),
 		UpdatedAt:           timeVal(u.UpdatedAt),
+	}
+}
+
+func authorFromDB(u sqldb.User) models.Author {
+	return models.Author{
+		ID:                  u.ID,
+		Name:                u.Name,
+		IsBlocked:           boolVal(u.IsBlocked),
+		HidePDFsWhenBlocked: boolVal(u.HidePdfsWhenBlocked),
 	}
 }
 
@@ -335,9 +343,9 @@ func hydrateReports(ctx context.Context, reports []models.Report, includeTemplat
 		if err != nil {
 			return err
 		}
-		byID := make(map[string]models.User, len(users))
+		byID := make(map[string]models.Author, len(users))
 		for _, u := range users {
-			byID[u.ID] = userFromDB(u)
+			byID[u.ID] = authorFromDB(u)
 		}
 		for i := range reports {
 			if u, ok := byID[reports[i].CreatedByID]; ok {
@@ -401,9 +409,9 @@ func hydrateTemplates(ctx context.Context, templates []models.Template) error {
 		if err != nil {
 			return err
 		}
-		byID := make(map[string]models.User, len(users))
+		byID := make(map[string]models.Author, len(users))
 		for _, u := range users {
-			byID[u.ID] = userFromDB(u)
+			byID[u.ID] = authorFromDB(u)
 		}
 		for i := range templates {
 			if u, ok := byID[templates[i].CreatedByID]; ok {

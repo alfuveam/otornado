@@ -11,7 +11,6 @@ import (
 	"otornado-backend/internal/database"
 	"otornado-backend/internal/handlers"
 	"otornado-backend/internal/migrations"
-	"otornado-backend/internal/models"
 	"otornado-backend/internal/resilience"
 	elninoservice "otornado-backend/internal/services/elnino"
 
@@ -86,12 +85,10 @@ func main() {
 	app.Get("/v1/reports/:id", handlers.GetReportByIDHandler)
 	app.Get("/v1/templates", pub, handlers.GetTemplatesHandler)
 	app.Get("/v1/templates/:id", pub, handlers.GetTemplateHandler)
-	app.Post("/v1/improve", handlers.ImproveContentHandler)
 
 	// Public El Niño & ENOS Routes
 	app.Get("/v1/elnino/status", pub, handlers.GetElNinoStatusHandler)
 	app.Get("/v1/elnino/news", pub, handlers.GetElNinoNewsHandler)
-	app.Post("/v1/elnino/sync", handlers.SyncElNinoHandler)
 
 	app.Post("/v1/survey/action", limiter.New(limiter.Config{Max: 180, Expiration: time.Minute}), handlers.SurveyAction)
 
@@ -116,30 +113,13 @@ func main() {
 	apiProtected.Post("/templates/:id/versions/:version/restore", handlers.RestoreTemplateVersionHandler)
 
 	apiProtected.Post("/generate", handlers.GenerateReportHandler)
+	apiProtected.Post("/improve", handlers.ImproveContentHandler)
+	apiProtected.Post("/elnino/sync", handlers.SyncElNinoHandler)
 	apiProtected.Post("/reports", handlers.SaveReportHandler)
 	apiProtected.Put("/reports/:id", handlers.UpdateReportHandler)
 	apiProtected.Delete("/reports/:id", handlers.DeleteReportHandler)
 
-	// Admin / Moderation Routes (Accessible by admin and community_manager)
-	modGroup := apiProtected.Group("/admin", handlers.RequireRoleMiddleware(models.RoleAdmin, models.RoleCommunityManager))
-	modGroup.Get("/users", handlers.GetAdminUsersHandler)
-	modGroup.Patch("/users/:id/block", handlers.BlockUserHandler)
-	modGroup.Get("/reports", handlers.GetAdminReportsHandler)
-	modGroup.Patch("/reports/:id/block", handlers.BlockReportHandler)
-
-	// Admin-only Routes (Only admin can change user roles)
-	adminOnlyGroup := apiProtected.Group("/admin", handlers.RequireRoleMiddleware(models.RoleAdmin))
-	adminOnlyGroup.Patch("/users/:id/role", handlers.UpdateUserRoleHandler)
-	adminOnlyGroup.Get("/survey/templates", handlers.ListSurveyTemplates)
-	adminOnlyGroup.Post("/survey/templates", handlers.SaveSurveyTemplate)
-	adminOnlyGroup.Put("/survey/templates/:id", handlers.SaveSurveyTemplate)
-	adminOnlyGroup.Delete("/survey/templates/:id", handlers.DeleteSurveyTemplate)
-	adminOnlyGroup.Get("/survey/:id/results", handlers.GetSurveyResults)
-	adminOnlyGroup.Get("/survey/access", handlers.ListSurveyAccess)
-	adminOnlyGroup.Post("/survey/invites", handlers.CreateSurveyInvites)
-	adminOnlyGroup.Get("/survey/participants", handlers.ListSurveyParticipants)
-	adminOnlyGroup.Post("/survey/invites/:id/revoke", handlers.RevokeSurveyInvite)
-	adminOnlyGroup.Get("/survey/export", handlers.ExportSurvey)
+	handlers.AdminRoutes(apiProtected.Group("/admin"))
 
 	port := os.Getenv("PORT")
 	if port == "" {

@@ -23,8 +23,8 @@ func (q *Queries) CountUsersByLowerEmail(ctx context.Context, email string) (int
 }
 
 const createUser = `-- name: CreateUser :one
-INSERT INTO users (name, email, password, role, provider, provider_id)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO users (name, email, password, provider, provider_id)
+VALUES ($1, $2, $3, $4, $5)
 RETURNING id, name, email, password, role, created_at, updated_at, provider, provider_id, is_blocked, block_reason, hide_pdfs_when_blocked, password_changed_at
 `
 
@@ -32,7 +32,6 @@ type CreateUserParams struct {
 	Name       string  `json:"name"`
 	Email      string  `json:"email"`
 	Password   string  `json:"password"`
-	Role       *int32  `json:"role"`
 	Provider   *string `json:"provider"`
 	ProviderID *string `json:"provider_id"`
 }
@@ -42,7 +41,6 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		arg.Name,
 		arg.Email,
 		arg.Password,
-		arg.Role,
 		arg.Provider,
 		arg.ProviderID,
 	)
@@ -161,33 +159,40 @@ func (q *Queries) GetUserByProvider(ctx context.Context, arg GetUserByProviderPa
 }
 
 const listUsers = `-- name: ListUsers :many
-SELECT id, name, email, password, role, created_at, updated_at, provider, provider_id, is_blocked, block_reason, hide_pdfs_when_blocked, password_changed_at FROM users
-ORDER BY created_at DESC
+SELECT u.id, u.name, u.email, u.password, u.role, u.created_at, u.updated_at, u.provider, u.provider_id, u.is_blocked, u.block_reason, u.hide_pdfs_when_blocked, u.password_changed_at, ARRAY(SELECT a.ability::text FROM user_access a WHERE a.user_id = u.id AND a.revoked_at IS NULL ORDER BY a.ability)::text[] AS abilities
+FROM users u
+ORDER BY u.created_at DESC
 `
 
-func (q *Queries) ListUsers(ctx context.Context) ([]User, error) {
+type ListUsersRow struct {
+	User      User     `json:"user"`
+	Abilities []string `json:"abilities"`
+}
+
+func (q *Queries) ListUsers(ctx context.Context) ([]ListUsersRow, error) {
 	rows, err := q.db.Query(ctx, listUsers)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []User{}
+	items := []ListUsersRow{}
 	for rows.Next() {
-		var i User
+		var i ListUsersRow
 		if err := rows.Scan(
-			&i.ID,
-			&i.Name,
-			&i.Email,
-			&i.Password,
-			&i.Role,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.Provider,
-			&i.ProviderID,
-			&i.IsBlocked,
-			&i.BlockReason,
-			&i.HidePdfsWhenBlocked,
-			&i.PasswordChangedAt,
+			&i.User.ID,
+			&i.User.Name,
+			&i.User.Email,
+			&i.User.Password,
+			&i.User.Role,
+			&i.User.CreatedAt,
+			&i.User.UpdatedAt,
+			&i.User.Provider,
+			&i.User.ProviderID,
+			&i.User.IsBlocked,
+			&i.User.BlockReason,
+			&i.User.HidePdfsWhenBlocked,
+			&i.User.PasswordChangedAt,
+			&i.Abilities,
 		); err != nil {
 			return nil, err
 		}
@@ -329,39 +334,6 @@ func (q *Queries) UpdateUserBlockStatus(ctx context.Context, arg UpdateUserBlock
 		arg.HidePdfsWhenBlocked,
 		arg.BlockReason,
 	)
-	var i User
-	err := row.Scan(
-		&i.ID,
-		&i.Name,
-		&i.Email,
-		&i.Password,
-		&i.Role,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.Provider,
-		&i.ProviderID,
-		&i.IsBlocked,
-		&i.BlockReason,
-		&i.HidePdfsWhenBlocked,
-		&i.PasswordChangedAt,
-	)
-	return i, err
-}
-
-const updateUserRole = `-- name: UpdateUserRole :one
-UPDATE users
-SET role = $2, updated_at = NOW()
-WHERE id = $1
-RETURNING id, name, email, password, role, created_at, updated_at, provider, provider_id, is_blocked, block_reason, hide_pdfs_when_blocked, password_changed_at
-`
-
-type UpdateUserRoleParams struct {
-	ID   string `json:"id"`
-	Role *int32 `json:"role"`
-}
-
-func (q *Queries) UpdateUserRole(ctx context.Context, arg UpdateUserRoleParams) (User, error) {
-	row := q.db.QueryRow(ctx, updateUserRole, arg.ID, arg.Role)
 	var i User
 	err := row.Scan(
 		&i.ID,

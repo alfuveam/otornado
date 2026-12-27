@@ -18,23 +18,18 @@ SELECT COUNT(*) FROM users
 WHERE lower(email) = $1;
 
 -- name: CreateUser :one
-INSERT INTO users (name, email, password, role, provider, provider_id)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO users (name, email, password, provider, provider_id)
+VALUES ($1, $2, $3, $4, $5)
 RETURNING *;
 
 -- name: ListUsers :many
-SELECT * FROM users
-ORDER BY created_at DESC;
+SELECT sqlc.embed(u), ARRAY(SELECT a.ability::text FROM user_access a WHERE a.user_id = u.id AND a.revoked_at IS NULL ORDER BY a.ability)::text[] AS abilities
+FROM users u
+ORDER BY u.created_at DESC;
 
 -- name: ListUsersByIDs :many
 SELECT * FROM users
 WHERE id = ANY($1::uuid[]);
-
--- name: UpdateUserRole :one
-UPDATE users
-SET role = $2, updated_at = NOW()
-WHERE id = $1
-RETURNING *;
 
 -- name: UpdateUserBlockStatus :one
 UPDATE users

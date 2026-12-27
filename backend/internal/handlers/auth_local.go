@@ -10,7 +10,6 @@ import (
 	"otornado-backend/internal/database"
 	sqldb "otornado-backend/internal/db"
 	"otornado-backend/internal/loginguard"
-	"otornado-backend/internal/models"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/jackc/pgx/v5"
@@ -116,7 +115,6 @@ func AuthRegisterHandler(c *fiber.Ctx) error {
 		Name:       req.Name,
 		Email:      req.Email,
 		Password:   string(hash),
-		Role:       int32Ptr(models.RoleUser),
 		Provider:   strPtr("local"),
 		ProviderID: strPtr(""),
 	})

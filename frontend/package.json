@@ -27,12 +27,14 @@
     "@tiptap/vue-3": "^3.27.1",
     "@vueuse/core": "^14.3.0",
     "nuxt": "^3.11.2",
+    "sanitize-html": "^2.19.0",
     "vue": "^3.4.21",
     "vue-router": "^4.3.0"
   },
   "devDependencies": {
     "@capacitor/cli": "^8.5.2",
     "@nuxtjs/tailwindcss": "^6.11.4",
+    "@types/sanitize-html": "^2.16.2",
     "typescript": "^5.9.3"
   }
 }

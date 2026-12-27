@@ -61,13 +61,17 @@ _Avoid_: Bulletin, feed item
 ### Access and Moderation
 
 **User**:
-A person with an account who can author **Report**s, collaborate as a **Report Editor**, or hold moderation privileges according to their **Role**.
+A person with an account who can author **Report**s, collaborate as a **Report Editor**, or administer the site according to their **Staff Ability** entries.
 _Avoid_: Member, author, account
 
 **Report Editor**:
 A **User** granted collaborative editing access to a **Report** they did not create.
 _Avoid_: Collaborator, co-author
 
-**Role**:
-A **User**'s privilege level: standard user, community manager, or administrator.
-_Avoid_: Permission level, group
+**Staff Ability**:
+A revocable permission (owner, admin, moderation, content or auditor) that lets a **User** administer part of the site; one **User** may hold several.
+_Avoid_: Role, permission level, group
+
+**Staff Change**:
+A recorded administrative action, with the values before and after it, that can be undone while nobody has changed the same data since.
+_Avoid_: Log entry, audit event

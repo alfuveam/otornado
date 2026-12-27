@@ -20,7 +20,7 @@ type Template struct {
 	SearchText     string          `json:"-"`
 	SourceReportID string          `json:"sourceReportId"`
 	CreatedByID    string          `json:"createdById"`
-	CreatedBy      User            `json:"createdBy"`
+	CreatedBy      Author          `json:"createdBy"`
 	Pages          []ReportPage    `json:"pages"`
 	Skills         []TemplateSkill `json:"skills"`
 	Translations   Translations    `json:"translations"`
@@ -62,7 +62,7 @@ type TemplateVersion struct {
 	PaperWidthMM  float64         `json:"paperWidthMm"`
 	PaperHeightMM float64         `json:"paperHeightMm"`
 	CreatedByID   string          `json:"createdById"`
-	CreatedBy     User            `json:"createdBy"`
+	CreatedBy     Author          `json:"createdBy"`
 	CreatedAt     time.Time       `json:"createdAt"`
 }
 

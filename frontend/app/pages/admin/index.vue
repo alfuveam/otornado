@@ -1,23 +1,5 @@
 <template>
-  <div class="space-y-6">
-    <!-- Header -->
-    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-gray-200 pb-4">
-      <div>
-        <h2 class="text-2xl font-bold text-[#003366] uppercase tracking-wide flex items-center gap-2">
-          <svg class="w-6 h-6 text-yellow-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg>
-          {{ $t('admin.panelTitle') }}
-        </h2>
-        <p class="text-sm text-gray-600 mt-1">{{ $t('admin.panelSubtitle') }}</p>
-      </div>
-      <div class="flex items-center gap-2">
-        <span class="px-3 py-1 bg-blue-100 text-[#003366] text-xs font-bold uppercase rounded-full border border-blue-200">
-          {{ $t('admin.yourLevel', { role: userRoleLabel }) }}
-        </span>
-      </div>
-    </div>
-
-    <NuxtLink v-if="isAdmin" to="/admin/questionarios" class="inline-block bg-[#003366] text-white px-4 py-2 rounded font-medium">{{ $t('admin.manageSurveys') }}</NuxtLink>
-
+  <AdminPage :title="$t('admin.panelTitle')" :subtitle="$t('admin.panelSubtitle')" :areas="['users', 'reports']" @ready="start">
     <!-- Navegação por Abas -->
     <div class="border-b border-gray-200">
       <nav class="-mb-px flex flex-wrap gap-x-4 sm:gap-x-8">
@@ -62,12 +44,6 @@
           <svg class="w-4 h-4 text-gray-400 absolute left-3 top-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
         </div>
         <div class="flex flex-col sm:flex-row gap-2 min-w-0">
-          <select v-model="userRoleFilter" class="w-full sm:w-auto min-w-0 text-sm border border-gray-300 rounded px-3 py-2 bg-white text-gray-900">
-            <option value="all" class="text-gray-900 bg-white">{{ $t('admin.allRoles') }}</option>
-            <option :value="3" class="text-gray-900 bg-white">{{ $t('admin.roleAdmin') }}</option>
-            <option :value="2" class="text-gray-900 bg-white">{{ $t('admin.roleCm') }}</option>
-            <option :value="1" class="text-gray-900 bg-white">{{ $t('admin.roleUser') }}</option>
-          </select>
           <select v-model="userStatusFilter" class="w-full sm:w-auto min-w-0 text-sm border border-gray-300 rounded px-3 py-2 bg-white text-gray-900">
             <option value="all" class="text-gray-900 bg-white">{{ $t('admin.allStatus') }}</option>
             <option value="active" class="text-gray-900 bg-white">{{ $t('admin.active') }}</option>
@@ -101,16 +77,7 @@
                 <div class="text-xs text-gray-500">{{ u.email }}</div>
               </td>
               <td class="px-6 py-4">
-                <span
-                  :class="[
-                    u.role === 3 ? 'bg-red-100 text-red-800 border-red-200' :
-                    u.role === 2 ? 'bg-blue-100 text-blue-800 border-blue-200' :
-                    'bg-gray-100 text-gray-800 border-gray-200',
-                    'px-2.5 py-1 text-xs font-bold rounded-full border uppercase inline-block'
-                  ]"
-                >
-                  {{ getRoleTitle(u.role) }}
-                </span>
+                {{ abilityNames(u.abilities) || $t('admin.roleUserShort') }}
               </td>
               <td class="px-6 py-4 text-center">
                 <span v-if="!u.isBlocked" class="px-2.5 py-1 bg-green-100 text-green-800 border border-green-200 rounded-full text-xs font-bold uppercase">
@@ -125,13 +92,7 @@
               </td>
               <td class="px-6 py-4 text-center space-x-2 whitespace-nowrap">
                 <button
-                  v-if="isAdmin"
-                  @click="openRoleModal(u)"
-                  class="text-blue-600 hover:text-blue-800 text-xs font-bold uppercase underline"
-                >
-                  {{ $t('admin.changeRole') }}
-                </button>
-                <button
+                  v-if="can('users', 'write')"
                   @click="openBlockUserModal(u)"
                   class="text-[#003366] hover:text-red-700 text-xs font-bold uppercase bg-gray-100 hover:bg-gray-200 px-3 py-1.5 rounded border border-gray-300"
                 >
@@ -217,6 +178,7 @@
                   {{ $t('admin.view') }}
                 </button>
                 <button
+                  v-if="can('reports', 'write')"
                   @click="openBlockReportModal(r)"
                   :class="[
                     r.isBlocked ? 'bg-green-100 text-green-800 border-green-300 hover:bg-green-200' : 'bg-red-50 text-red-700 border-red-200 hover:bg-red-100',
@@ -229,34 +191,6 @@
             </tr>
           </tbody>
         </table>
-      </div>
-    </div>
-
-    <!-- MODAL 1: Alterar Cargo de Usuário (Admin Apenas) -->
-    <div v-if="selectedUserForRole" class="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-      <div class="bg-white rounded-lg shadow-xl w-full max-w-md p-6 space-y-4">
-        <h3 class="text-lg font-bold text-[#003366] uppercase">{{ $t('admin.roleModalTitle') }}</h3>
-        <p class="text-sm text-gray-600">
-          <i18n-t keypath="admin.roleModalText" scope="global"><template #name><strong class="text-gray-900">{{ selectedUserForRole.name }}</strong></template><template #email>{{ selectedUserForRole.email }}</template></i18n-t>
-        </p>
-
-        <div class="space-y-2">
-          <label class="block text-xs font-bold uppercase text-gray-700">{{ $t('admin.selectRole') }}</label>
-          <select v-model="newRoleValue" class="w-full border border-gray-300 rounded p-2.5 text-sm bg-white text-gray-900 font-medium">
-            <option :value="1" class="text-gray-900 bg-white">{{ $t('admin.roleUserLong') }}</option>
-            <option :value="2" class="text-gray-900 bg-white">{{ $t('admin.roleCmLong') }}</option>
-            <option :value="3" class="text-gray-900 bg-white">{{ $t('admin.roleAdminLong') }}</option>
-          </select>
-        </div>
-
-        <div class="flex justify-end gap-3 pt-4 border-t border-gray-100">
-          <button @click="selectedUserForRole = null" class="px-4 py-2 text-sm text-gray-600 hover:text-gray-800 font-bold uppercase">
-            {{ $t('common.cancel') }}
-          </button>
-          <button @click="saveUserRole" class="px-4 py-2 bg-[#003366] text-white text-sm font-bold rounded uppercase hover:bg-[#002244]">
-            {{ $t('admin.saveRole') }}
-          </button>
-        </div>
       </div>
     </div>
 
@@ -361,25 +295,15 @@
         </div>
       </div>
     </div>
-  </div>
+  </AdminPage>
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
 
-definePageMeta({
-  middleware: [
-    function () {
-      const { canModerate, isAuthenticated } = useAuth()
-      if (!isAuthenticated.value || !canModerate.value) {
-        return navigateTo('/dashboard')
-      }
-    }
-  ]
-})
-
-const { user, token, isAdmin } = useAuth()
+const { token, can } = useAuth()
+const { errorOf, abilityNames } = useStaff()
 const router = useRouter()
 const { t, locale } = useI18n()
 
@@ -392,7 +316,6 @@ const activeTab = ref('users')
 const users = ref([])
 const pendingUsers = ref(true)
 const userSearch = ref('')
-const userRoleFilter = ref('all')
 const userStatusFilter = ref('all')
 
 // Dados e Filtros de Boletins
@@ -402,27 +325,12 @@ const reportSearch = ref('')
 const reportStatusFilter = ref('all')
 
 // Modais
-const selectedUserForRole = ref(null)
-const newRoleValue = ref(1)
-
 const selectedUserForBlock = ref(null)
 const blockOptionChoice = ref('block_and_hide')
 const userBlockReason = ref('')
 
 const selectedReportForBlock = ref(null)
 const reportBlockReason = ref('')
-
-const userRoleLabel = computed(() => {
-  if (user.value?.role === 3) return t('admin.roleAdmin')
-  if (user.value?.role === 2) return t('admin.roleCm')
-  return t('admin.roleUser')
-})
-
-const getRoleTitle = (role) => {
-  if (role === 3) return t('admin.roleAdminShort')
-  if (role === 2) return t('admin.roleCm')
-  return t('admin.roleUserShort')
-}
 
 const formatDate = (dateString) => {
   if (!dateString) return ''
@@ -443,7 +351,7 @@ const fetchUsers = async () => {
     })
     users.value = data
   } catch (err) {
-    alert(t('admin.errUsers', { error: err.message }))
+    alert(t('admin.errUsers', { error: errorOf(err) }))
   } finally {
     pendingUsers.value = false
   }
@@ -458,16 +366,16 @@ const fetchReports = async () => {
     })
     reports.value = data
   } catch (err) {
-    alert(t('admin.errReports', { error: err.message }))
+    alert(t('admin.errReports', { error: errorOf(err) }))
   } finally {
     pendingReports.value = false
   }
 }
 
-onMounted(() => {
+const start = () => {
   fetchUsers()
   fetchReports()
-})
+}
 
 // Computados de Filtragem
 const filteredUsers = computed(() => {
@@ -476,14 +384,12 @@ const filteredUsers = computed(() => {
       u.name?.toLowerCase().includes(userSearch.value.toLowerCase()) ||
       u.email?.toLowerCase().includes(userSearch.value.toLowerCase())
 
-    const matchesRole = userRoleFilter.value === 'all' || u.role === Number(userRoleFilter.value)
-
     const matchesStatus =
       userStatusFilter.value === 'all' ||
       (userStatusFilter.value === 'blocked' && u.isBlocked) ||
       (userStatusFilter.value === 'active' && !u.isBlocked)
 
-    return matchesSearch && matchesRole && matchesStatus
+    return matchesSearch && matchesStatus
   })
 })
 
@@ -502,27 +408,6 @@ const filteredReports = computed(() => {
     return matchesSearch && matchesStatus
   })
 })
-
-// Ações de Alteração de Cargo
-const openRoleModal = (u) => {
-  selectedUserForRole.value = u
-  newRoleValue.value = u.role || 1
-}
-
-const saveUserRole = async () => {
-  if (!selectedUserForRole.value) return
-  try {
-    await $fetch(`${apiBase}/admin/users/${selectedUserForRole.value.id}/role`, {
-      method: 'PATCH',
-      headers: { Authorization: `Bearer ${token.value}` },
-      body: { role: Number(newRoleValue.value) }
-    })
-    selectedUserForRole.value = null
-    fetchUsers()
-  } catch (err) {
-    alert(t('admin.errRole', { error: err.message }))
-  }
-}
 
 // Ações de Bloqueio de Usuário
 const openBlockUserModal = (u) => {
@@ -569,7 +454,7 @@ const saveUserBlock = async () => {
     fetchUsers()
     fetchReports()
   } catch (err) {
-    alert(t('admin.errUserBlock', { error: err.message }))
+    alert(t('admin.errUserBlock', { error: errorOf(err) }))
   }
 }
 
@@ -595,7 +480,7 @@ const saveReportBlock = async () => {
     selectedReportForBlock.value = null
     fetchReports()
   } catch (err) {
-    alert(t('admin.errReportBlock', { error: err.message }))
+    alert(t('admin.errReportBlock', { error: errorOf(err) }))
   }
 }
 </script>

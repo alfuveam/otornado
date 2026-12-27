@@ -110,7 +110,7 @@ func (q *Queries) CreateSurveyParticipant(ctx context.Context, arg CreateSurveyP
 const createSurveyTemplate = `-- name: CreateSurveyTemplate :one
 INSERT INTO survey_templates (id, definition, created_at, updated_at)
 VALUES ($1, $2, NOW(), NOW())
-RETURNING id, definition, created_at, updated_at
+RETURNING id, definition, created_at, updated_at, archived
 `
 
 type CreateSurveyTemplateParams struct {
@@ -126,21 +126,9 @@ func (q *Queries) CreateSurveyTemplate(ctx context.Context, arg CreateSurveyTemp
 		&i.Definition,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Archived,
 	)
 	return i, err
-}
-
-const deleteSurveyTemplate = `-- name: DeleteSurveyTemplate :execrows
-DELETE FROM survey_templates
-WHERE id = $1
-`
-
-func (q *Queries) DeleteSurveyTemplate(ctx context.Context, id string) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteSurveyTemplate, id)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
 }
 
 const getSurveyAccessByCodeForUpdate = `-- name: GetSurveyAccessByCodeForUpdate :one
@@ -266,8 +254,8 @@ func (q *Queries) GetSurveyParticipantForUpdate(ctx context.Context, arg GetSurv
 }
 
 const getSurveyTemplateForUpdate = `-- name: GetSurveyTemplateForUpdate :one
-SELECT id, definition, created_at, updated_at FROM survey_templates
-WHERE id = $1
+SELECT id, definition, created_at, updated_at, archived FROM survey_templates
+WHERE id = $1 AND NOT archived
 FOR UPDATE
 `
 
@@ -279,6 +267,7 @@ func (q *Queries) GetSurveyTemplateForUpdate(ctx context.Context, id string) (Su
 		&i.Definition,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Archived,
 	)
 	return i, err
 }
@@ -506,7 +495,8 @@ func (q *Queries) ListSurveyParticipantsForResults(ctx context.Context, surveyID
 }
 
 const listSurveyTemplates = `-- name: ListSurveyTemplates :many
-SELECT id, definition, created_at, updated_at FROM survey_templates
+SELECT id, definition, created_at, updated_at, archived FROM survey_templates
+WHERE NOT archived
 ORDER BY updated_at DESC
 `
 
@@ -524,6 +514,7 @@ func (q *Queries) ListSurveyTemplates(ctx context.Context) ([]SurveyTemplate, er
 			&i.Definition,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Archived,
 		); err != nil {
 			return nil, err
 		}
@@ -618,7 +609,7 @@ const updateSurveyTemplate = `-- name: UpdateSurveyTemplate :one
 UPDATE survey_templates
 SET definition = $2, updated_at = NOW()
 WHERE id = $1
-RETURNING id, definition, created_at, updated_at
+RETURNING id, definition, created_at, updated_at, archived
 `
 
 type UpdateSurveyTemplateParams struct {
@@ -634,6 +625,7 @@ func (q *Queries) UpdateSurveyTemplate(ctx context.Context, arg UpdateSurveyTemp
 		&i.Definition,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Archived,
 	)
 	return i, err
 }

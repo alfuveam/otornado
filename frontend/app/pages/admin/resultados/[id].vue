@@ -2,7 +2,7 @@
 const { t, locale } = useI18n()
 useHead({ title: () => `${t('results.title')} | O tornado`, meta: [{ name: 'robots', content: 'noindex, nofollow' }] })
 const route = useRoute(), config = useRuntimeConfig()
-const { token, isAdmin, fetchUser } = useAuth()
+const { token, can, fetchUser } = useAuth()
 const ready = ref(false), busy = ref(false), error = ref(''), results = ref(null), version = ref('')
 const source = ref(t('results.defaultSource'))
 async function loadResults() {
@@ -28,13 +28,13 @@ function downloadData() {
  const blob = new Blob([JSON.stringify(results.value, null, 2)], { type: 'application/json' }), url = URL.createObjectURL(blob)
  const link = document.createElement('a'); link.href = url; link.download = `${prefix.value}-resultados.json`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
-onMounted(async () => { await fetchUser(); ready.value = true; if (isAdmin.value) await loadResults() })
+onMounted(async () => { await fetchUser(); ready.value = true; if (can('surveys')) await loadResults() })
 </script>
 
 <template>
  <main class="max-w-6xl mx-auto space-y-6 text-gray-800">
   <header class="space-y-2"><NuxtLink to="/admin/questionarios" class="text-blue-700 text-sm">← {{ $t('results.back') }}</NuxtLink><p class="text-sm uppercase tracking-widest text-blue-700 font-semibold">O tornado · {{ $t('survey.kicker') }}</p><h1 class="text-3xl font-bold text-[#003366]">{{ $t('results.title') }}</h1><p class="text-gray-600">{{ results?.title || $t('results.intro') }}</p></header>
-  <p v-if="!ready" role="status">{{ $t('results.checkingAccess') }}</p><p v-else-if="!isAdmin" role="alert">{{ $t('adminSurvey.adminOnly') }} <NuxtLink to="/auth/login" class="underline">{{ $t('nav.login') }}</NuxtLink></p>
+  <p v-if="!ready" role="status">{{ $t('results.checkingAccess') }}</p><p v-else-if="!can('surveys')" role="alert">{{ $t('staff.denied') }} <NuxtLink to="/auth/login" class="underline">{{ $t('nav.login') }}</NuxtLink></p>
   <template v-else>
    <p v-if="error" role="alert" class="bg-red-50 text-red-800 p-4 rounded">{{ error }}</p>
    <section class="bg-white rounded-xl border p-5 flex flex-wrap items-end gap-4">

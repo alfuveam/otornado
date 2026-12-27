@@ -16,6 +16,7 @@
 
       <!-- Botão de Sincronização / Atualização -->
       <button 
+        v-if="isAuthenticated"
         @click="refreshData" 
         :disabled="isRefreshing"
         class="bg-gray-100 hover:bg-gray-200 text-[#003366] px-3.5 py-1.5 rounded font-bold text-xs transition-colors border border-gray-300 shadow-sm flex items-center gap-1.5 uppercase shrink-0"
@@ -342,6 +343,8 @@
 <script setup>
 import { ref, computed } from 'vue'
 
+const { token, isAuthenticated } = useAuth()
+
 const config = useRuntimeConfig()
 const baseURL = import.meta.server ? (config.apiBaseUrl || config.public.apiBaseUrl) : config.public.apiBaseUrl
 
@@ -445,7 +448,7 @@ const formatDate = (dateString) => {
 const refreshData = async () => {
   isRefreshing.value = true
   try {
-    await $fetch('/elnino/sync', { method: 'POST', baseURL })
+    await $fetch('/elnino/sync', { method: 'POST', baseURL, headers: { Authorization: `Bearer ${token.value}` } })
     await refreshStatus()
     await refreshNews()
   } catch (e) {

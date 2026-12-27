@@ -8,7 +8,6 @@ export default {
   },
   nav: {
     logoAlt: 'Logo',
-    moderation: 'Moderation',
     dashboard: 'My Dashboard',
     help: 'Help',
     login: 'Sign in',
@@ -343,12 +342,10 @@ export default {
     enableLocal: 'Enable copy in this browser'
   },
   adminSurvey: {
-    pageTitle: 'Manage questionnaires',
     title: 'Research questionnaires',
     subtitle: 'Manage questions, shared access and research data.',
     participantPage: 'Participant page',
     loading: 'Loading…',
-    adminOnly: 'This page requires an administrator account.',
     likert1: 'Strongly disagree',
     likert2: 'Disagree',
     likert3: 'Neutral',
@@ -438,30 +435,126 @@ export default {
     noteText: 'Open question: only whether an answer exists, without content analysis. Base: {submitted} final submissions; {answered} answered; {missing} missing.',
     footer: 'Descriptive statistics. Versions are not combined. Similar fingerprints are not excluded automatically. Duration is the time between consent and submission, including pauses and resumptions; it does not represent active attention.'
   },
+  staff: {
+    denied: 'Your account has no access to this page.',
+    yours: 'Your access: {list}',
+    nav: {
+      moderation: 'Users and bulletins',
+      surveys: 'Questionnaires',
+      team: 'Team',
+      history: 'History'
+    },
+    abilities: {
+      owner: {
+        name: 'Owner',
+        can: 'Everything, including appointing and removing owners and administrators.'
+      },
+      admin: {
+        name: 'Administrator',
+        can: 'Everything, except changing owners and administrators.'
+      },
+      moderation: {
+        name: 'Moderation and support',
+        can: 'Blocking users and bulletins.'
+      },
+      content: {
+        name: 'Content',
+        can: 'Research questionnaires and their results.'
+      },
+      auditor: {
+        name: 'Auditor',
+        can: 'Sees everything and the history, without changing anything.'
+      }
+    },
+    errors: {
+      forbidden: 'Your access does not allow this.',
+      admin_self: 'You cannot do this to your own account.',
+      not_found: 'Not found.',
+      invalid_request: 'Check the information you entered.',
+      change_conflict: 'The data changed later or no longer exists; nothing was overwritten.',
+      change_already_undone: 'It had already been undone.',
+      change_not_undoable: 'This change cannot be undone.',
+      unknown: 'It could not be completed. Try again.'
+    },
+    team: {
+      intro: 'Who administers the site. A person may have several kinds of access, and removing one takes effect immediately.',
+      give: 'Give access to an account',
+      choose: 'Choose',
+      accessOf: 'Access of {name}',
+      save: 'Save access',
+      since: 'Since {date}',
+      change: 'Change access',
+      revoke: 'Remove all',
+      history: 'History ({n})',
+      saved: 'Access of {name} saved.',
+      revoked: '{name} no longer administers the site.',
+      confirmRevoke: 'Remove all access from {name}? The account and its bulletins remain.',
+      review: '{name} has {n} change(s) that can be undone. Review them now?'
+    },
+    history: {
+      intro: 'What the team changed. Undoing restores the previous value; if someone changed the same data later, nothing is overwritten and the conflict is shown here.',
+      person: 'Person',
+      everyone: 'Everyone',
+      from: 'From',
+      to: 'To',
+      filter: 'Filter',
+      undoSelected: 'Undo selected ({n})',
+      undoAll: 'Undo everything by {name} in the period',
+      pickPerson: 'Filter by a person to undo everything they did.',
+      selectPage: 'Select the page',
+      select: 'Select {name}',
+      running: 'Undoing…',
+      empty: 'No changes found.',
+      values: 'See values',
+      undo: 'Undo',
+      undoneBy: 'Undone by {name} on {date}',
+      final: 'Cannot be undone',
+      previous: 'Previous',
+      next: 'Next',
+      result: '{undone} undone, {failed} not undone.',
+      confirm: 'Undo {n} change(s)?',
+      confirmAll: 'Undo every change by {name} in the chosen period, including those on other pages of the list?'
+    },
+    actions: {
+      access_set: 'Access changed',
+      user_block: 'User blocked',
+      user_unblock: 'User unblocked',
+      report_block: 'Bulletin blocked',
+      report_unblock: 'Bulletin unblocked',
+      survey_create: 'Questionnaire created',
+      survey_update: 'Questionnaire edited',
+      survey_delete: 'Questionnaire deleted',
+      survey_publish: 'Questionnaire published',
+      survey_revoke: 'Invitation revoked',
+      undo: 'Change undone',
+      redo: 'Change redone'
+    },
+    fields: {
+      abilities: 'Access',
+      is_blocked: 'Blocked',
+      block_reason: 'Reason',
+      hide_pdfs_when_blocked: 'PDFs hidden',
+      definition: 'Questionnaire',
+      archived: 'Deleted',
+      starts_at: 'Start',
+      expires_at: 'End',
+      revoked: 'Revoked'
+    }
+  },
   admin: {
     title: 'Administration',
     panelTitle: 'Moderation and Administration Panel',
-    panelSubtitle: 'Management of user permissions, account blocking and control of PDF bulletins.',
-    yourLevel: 'Your Level: {role}',
-    manageSurveys: 'Manage research questionnaires',
+    panelSubtitle: 'Account blocking and control of PDF bulletins.',
     tabUsers: 'Users ({n})',
     tabReports: 'Bulletins / PDFs ({n})',
     userSearch: 'Search users by name or email...',
-    allRoles: 'All Roles',
-    roleAdmin: 'Administrator',
-    roleAdminShort: 'Admin',
-    roleCm: 'Community Manager',
-    roleUser: 'Standard User',
     roleUserShort: 'User',
-    roleUserLong: 'Standard User (Bulletin creator)',
-    roleCmLong: 'Community Manager (Moderator)',
-    roleAdminLong: 'Administrator (Full access)',
     allStatus: 'All Statuses',
     active: 'Active',
     blocked: 'Blocked',
     noUsers: 'No users found with the selected filters.',
     colUser: 'User',
-    colRole: 'Level / Role',
+    colRole: 'Access',
     colStatus: 'Status',
     colReason: 'Block Reason',
     colActions: 'Actions',
@@ -474,7 +567,6 @@ export default {
     statusActive: 'Active',
     blockedHidden: 'Blocked (PDFs Hidden)',
     blockedKept: 'Blocked (PDFs Kept)',
-    changeRole: 'Change Role',
     manageBlock: 'Manage Block',
     reportSearch: 'Search by bulletin title or author name...',
     allReports: 'All Bulletins',
@@ -489,10 +581,6 @@ export default {
     blockPdf: 'Block PDF',
     unblockPdf: 'Unblock PDF',
     unblock: 'Unblock',
-    roleModalTitle: 'Change User Role',
-    roleModalText: 'Changing the permission level of {name} ({email}).',
-    selectRole: 'Select the New Role:',
-    saveRole: 'Save Role',
     blockModalTitle: 'Manage User Block',
     userLabel: 'User:',
     selectAction: 'Select the Action Type:',
@@ -513,7 +601,6 @@ export default {
     currentlyBlocked: 'This PDF is currently blocked. When you confirm, it will become available again if it is marked as public.',
     errUsers: 'Error fetching users: {error}',
     errReports: 'Error fetching bulletins: {error}',
-    errRole: 'Error changing role: {error}',
     errUserBlock: 'Error managing the user block: {error}',
     errReportBlock: 'Error changing the bulletin block: {error}'
   },

@@ -186,7 +186,7 @@ func GetReportByIDHandler(c *fiber.Ctx) error {
 	return c.JSON(report)
 }
 
-// canViewPrivateReport: autor, editores e moderação.
+// canViewPrivateReport: autor, editores e quem lê os relatórios na administração.
 func canViewPrivateReport(ctx context.Context, userID string, report *models.Report) bool {
 	if userID == "" {
 		return false
@@ -203,7 +203,7 @@ func canViewPrivateReport(ctx context.Context, userID string, report *models.Rep
 	if user.IsBlocked {
 		return false
 	}
-	if user.Role == models.RoleAdmin || user.Role == models.RoleCommunityManager {
+	if ok, err := hasAccess(ctx, database.Queries, userID, areaReports, canRead); err == nil && ok {
 		return true
 	}
 
