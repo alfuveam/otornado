@@ -1,21 +1,14 @@
 package handlers
 
 import (
-	"errors"
-
 	"otornado-backend/internal/database"
 	sqldb "otornado-backend/internal/db"
 	"otornado-backend/internal/models"
 
 	"github.com/gofiber/fiber/v2"
-	"github.com/jackc/pgx/v5"
 )
 
 // Request payloads
-type UpdateRoleRequest struct {
-	Role int `json:"role"`
-}
-
 type BlockUserRequest struct {
 	IsBlocked bool   `json:"isBlocked"`
 	HidePDFs  bool   `json:"hidePdfs"`
@@ -33,63 +26,55 @@ func GetAdminUsersHandler(c *fiber.Ctx) error {
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Erro ao buscar usuários"})
 	}
-	users := make([]models.User, len(rows))
+	type adminUser struct {
+		models.User
+		Abilities []string `json:"abilities"`
+	}
+	users := make([]adminUser, len(rows))
 	for i, row := range rows {
-		users[i] = userFromDB(row)
+		users[i] = adminUser{userFromDB(row.User), row.Abilities}
 	}
 	return c.JSON(users)
 }
 
-// UpdateUserRoleHandler allows Admins to change user roles (1: user, 2: community_manager, 3: admin)
-func UpdateUserRoleHandler(c *fiber.Ctx) error {
-	targetUserID := c.Params("id")
-
-	var req UpdateRoleRequest
-	if err := c.BodyParser(&req); err != nil {
-		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Corpo da requisição inválido"})
+// BlockUserHandler handles blocking and unblocking users with PDF display options
+func BlockUserHandler(c *fiber.Ctx) error {
+	id, err := uuidParam(c)
+	if err != nil {
+		return sendStaffError(c, err)
 	}
-
-	if req.Role != models.RoleUser && req.Role != models.RoleCommunityManager && req.Role != models.RoleAdmin {
-		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Role inválida. Opções numéricas: 1 (Usuário), 2 (Community Manager), 3 (Admin)"})
+	var req BlockUserRequest
+	if c.BodyParser(&req) != nil {
+		return sendStaffError(c, errInvalid)
 	}
-
-	updated, err := database.Queries.UpdateUserRole(c.UserContext(), sqldb.UpdateUserRoleParams{
-		ID:   targetUserID,
-		Role: int32Ptr(req.Role),
+	ctx, actor := c.UserContext(), actorID(c)
+	if id == actor {
+		return sendStaffError(c, errAdminSelf)
+	}
+	var updated sqldb.User
+	err = staffChange(ctx, change{actor: actor, action: blockAction("user", req.IsBlocked), entity: "user", id: id}, func(q *sqldb.Queries) error {
+		if err := mayTouchUser(ctx, q, actor, id); err != nil {
+			return err
+		}
+		updated, err = q.UpdateUserBlockStatus(ctx, sqldb.UpdateUserBlockStatusParams{
+			ID:                  id,
+			IsBlocked:           boolPtr(req.IsBlocked),
+			HidePdfsWhenBlocked: boolPtr(req.HidePDFs),
+			BlockReason:         strPtr(req.Reason),
+		})
+		return err
 	})
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "Usuário não encontrado"})
-		}
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Erro ao atualizar permissão do usuário"})
+		return sendStaffError(c, err)
 	}
-
 	return c.JSON(userFromDB(updated))
 }
 
-// BlockUserHandler handles blocking and unblocking users with PDF display options
-func BlockUserHandler(c *fiber.Ctx) error {
-	targetUserID := c.Params("id")
-
-	var req BlockUserRequest
-	if err := c.BodyParser(&req); err != nil {
-		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Corpo da requisição inválido"})
+func blockAction(entity string, blocked bool) string {
+	if blocked {
+		return entity + ".block"
 	}
-
-	updated, err := database.Queries.UpdateUserBlockStatus(c.UserContext(), sqldb.UpdateUserBlockStatusParams{
-		ID:                  targetUserID,
-		IsBlocked:           boolPtr(req.IsBlocked),
-		HidePdfsWhenBlocked: boolPtr(req.HidePDFs),
-		BlockReason:         strPtr(req.Reason),
-	})
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "Usuário não encontrado"})
-		}
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Erro ao atualizar status do usuário"})
-	}
-
-	return c.JSON(userFromDB(updated))
+	return entity + ".unblock"
 }
 
 // GetAdminReportsHandler returns all reports (public, private, blocked) for administration
@@ -111,24 +96,26 @@ func GetAdminReportsHandler(c *fiber.Ctx) error {
 
 // BlockReportHandler blocks or unblocks a specific report/PDF
 func BlockReportHandler(c *fiber.Ctx) error {
-	reportID := c.Params("id")
-
-	var req BlockReportRequest
-	if err := c.BodyParser(&req); err != nil {
-		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Corpo da requisição inválido"})
+	id, err := uuidParam(c)
+	if err != nil {
+		return sendStaffError(c, err)
 	}
-
-	updated, err := database.Queries.UpdateReportBlockStatus(c.UserContext(), sqldb.UpdateReportBlockStatusParams{
-		ID:          reportID,
-		IsBlocked:   boolPtr(req.IsBlocked),
-		BlockReason: strPtr(req.Reason),
+	var req BlockReportRequest
+	if c.BodyParser(&req) != nil {
+		return sendStaffError(c, errInvalid)
+	}
+	ctx := c.UserContext()
+	var updated sqldb.Report
+	err = staffChange(ctx, change{actor: actorID(c), action: blockAction("report", req.IsBlocked), entity: "report", id: id}, func(q *sqldb.Queries) error {
+		updated, err = q.UpdateReportBlockStatus(ctx, sqldb.UpdateReportBlockStatusParams{
+			ID:          id,
+			IsBlocked:   boolPtr(req.IsBlocked),
+			BlockReason: strPtr(req.Reason),
+		})
+		return err
 	})
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "Relatório não encontrado"})
-		}
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Erro ao atualizar status do relatório"})
+		return sendStaffError(c, err)
 	}
-
 	return c.JSON(reportFromDB(updated))
 }

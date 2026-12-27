@@ -1,11 +1,11 @@
 <script setup>
 const { t, locale } = useI18n()
-useHead({ title: () => `${t('adminSurvey.pageTitle')} | O tornado`, meta: [{ name: 'robots', content: 'noindex, nofollow' }] })
-const { token, isAdmin, fetchUser } = useAuth()
+const { token, can } = useAuth()
+const writes = computed(() => can('surveys', 'write'))
 const config = useRuntimeConfig()
 const base = config.public.apiBaseUrl
 const copiedSurvey = ref(''), manualLink = ref(null)
-const ready = ref(false), busy = ref(false), error = ref(''), notice = ref('')
+const busy = ref(false), error = ref(''), notice = ref('')
 const templates = ref([]), invites = ref([]), editing = ref(''), startDate = ref(''), endDate = ref(''), deleting = ref('')
 const blank = () => ({ title: '', consent: '', questions: [{ id: crypto.randomUUID(), label: '', type: 'choice', required: true, options: [1, 2, 3, 4, 5].map(n => t(`adminSurvey.likert${n}`)) }] })
 const form = ref({ title: '', consent: '', questions: [] })
@@ -33,16 +33,14 @@ async function exportData() { await run(async () => download(await request('/exp
 async function revoke(id) { await run(async () => { await request(`/invites/${id}/revoke`, { method: 'POST' }); await refresh() }) }
 const displayDate = value => new Date(value).toLocaleDateString(locale.value, { timeZone: 'America/Sao_Paulo' })
 const dateInput = date => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date)
-onMounted(async () => { startDate.value = dateInput(new Date()); endDate.value = dateInput(new Date(Date.now() + 29 * 86400000)); await fetchUser(); ready.value = true; if (isAdmin.value) { reset(); await run(refresh) } })
+async function start() { startDate.value = dateInput(new Date()); endDate.value = dateInput(new Date(Date.now() + 29 * 86400000)); reset(); await run(refresh) }
 </script>
 
 <template>
- <div class="max-w-5xl mx-auto space-y-6 text-gray-800">
-  <header class="flex flex-wrap justify-between gap-4"><div><NuxtLink to="/admin" class="text-blue-700 text-sm">← {{ $t('admin.title') }}</NuxtLink><h1 class="text-3xl font-bold text-[#003366] mt-2">{{ $t('adminSurvey.title') }}</h1><p class="mt-2 text-gray-600">{{ $t('adminSurvey.subtitle') }}</p></div><NuxtLink to="/questionario" class="text-blue-700 underline">{{ $t('adminSurvey.participantPage') }} ↗</NuxtLink></header>
-  <p v-if="!ready">{{ $t('adminSurvey.loading') }}</p><p v-else-if="!isAdmin" role="alert">{{ $t('adminSurvey.adminOnly') }} <NuxtLink to="/auth/login" class="underline">{{ $t('nav.login') }}</NuxtLink></p>
-  <template v-else>
+ <AdminPage :title="$t('adminSurvey.title')" :subtitle="$t('adminSurvey.subtitle')" :areas="['surveys']" @ready="start">
+   <p><NuxtLink to="/questionario" class="text-blue-700 underline">{{ $t('adminSurvey.participantPage') }} ↗</NuxtLink></p>
    <p v-if="error" role="alert" class="bg-red-50 text-red-800 p-4 rounded">{{ error }}</p><p v-if="notice" role="status" class="bg-blue-50 text-blue-900 p-4 rounded">{{ notice }}</p>
-   <form class="bg-white border rounded-xl p-6 space-y-5" @submit.prevent="save">
+   <form v-if="writes" class="bg-white border rounded-xl p-6 space-y-5" @submit.prevent="save">
     <div class="flex justify-between"><h2 class="text-xl font-bold">{{ editing ? $t('adminSurvey.editTitle') : $t('adminSurvey.newTitle') }}</h2><button type="button" :disabled="busy" class="text-blue-700 underline" @click="reset">{{ $t('adminSurvey.createNew') }}</button></div>
     <fieldset :disabled="busy" class="space-y-5">
      <label class="block">{{ $t('adminSurvey.fieldTitle') }}<input v-model="form.title" required maxlength="200" class="block w-full border rounded p-2 mt-1" /></label>
@@ -59,16 +57,16 @@ onMounted(async () => { startDate.value = dateInput(new Date()); endDate.value =
    </form>
    <section class="bg-white border rounded-xl p-6 space-y-4">
     <h2 class="text-xl font-bold">{{ $t('adminSurvey.listTitle') }}</h2><p class="text-sm text-gray-600">{{ $t('adminSurvey.listIntro') }}</p>
-    <div class="flex flex-wrap gap-4"><label>{{ $t('adminSurvey.startDate') }}<input v-model="startDate" type="date" required class="border rounded p-2 ml-2" /></label><label>{{ $t('adminSurvey.endDate') }}<input v-model="endDate" type="date" :min="startDate" required class="border rounded p-2 ml-2" /></label></div>
+    <div v-if="writes" class="flex flex-wrap gap-4"><label>{{ $t('adminSurvey.startDate') }}<input v-model="startDate" type="date" required class="border rounded p-2 ml-2" /></label><label>{{ $t('adminSurvey.endDate') }}<input v-model="endDate" type="date" :min="startDate" required class="border rounded p-2 ml-2" /></label></div>
     <p class="text-sm text-gray-600">{{ $t('adminSurvey.rangeHint') }}</p>
     <p v-if="!templates.length" class="text-gray-500">{{ $t('adminSurvey.empty') }}</p>
-    <article v-for="tpl in templates" :key="tpl.id" class="border-t pt-4 space-y-3"><div class="flex flex-wrap justify-between gap-3"><div><h3 class="font-semibold">{{ JSON.parse(tpl.definition).title }}</h3><p class="text-sm text-gray-500">{{ $t('adminSurvey.questionCount', JSON.parse(tpl.definition).questions.length) }}</p></div><div class="flex gap-4"><button :disabled="busy" class="text-blue-700" @click="edit(tpl)">{{ $t('common.edit') }}</button><button :disabled="busy" class="text-blue-700" @click="generate(tpl)">{{ $t('adminSurvey.publishPeriod') }}</button><button :disabled="busy" class="text-red-700" @click="deleting = tpl.id">{{ $t('common.delete') }}</button></div></div><div v-if="deleting === tpl.id" class="bg-red-50 p-3 rounded">{{ $t('adminSurvey.confirmDelete') }} <button :disabled="busy" class="font-bold underline mx-2" @click="remove(tpl.id)">{{ $t('adminSurvey.confirmDeleteBtn') }}</button><button @click="deleting = ''">{{ $t('common.cancel') }}</button></div></article>
+    <article v-for="tpl in templates" :key="tpl.id" class="border-t pt-4 space-y-3"><div class="flex flex-wrap justify-between gap-3"><div><h3 class="font-semibold">{{ JSON.parse(tpl.definition).title }}</h3><p class="text-sm text-gray-500">{{ $t('adminSurvey.questionCount', JSON.parse(tpl.definition).questions.length) }}</p></div><div v-if="writes" class="flex gap-4"><button :disabled="busy" class="text-blue-700" @click="edit(tpl)">{{ $t('common.edit') }}</button><button :disabled="busy" class="text-blue-700" @click="generate(tpl)">{{ $t('adminSurvey.publishPeriod') }}</button><button :disabled="busy" class="text-red-700" @click="deleting = tpl.id">{{ $t('common.delete') }}</button></div></div><div v-if="deleting === tpl.id" class="bg-red-50 p-3 rounded">{{ $t('adminSurvey.confirmDelete') }} <button :disabled="busy" class="font-bold underline mx-2" @click="remove(tpl.id)">{{ $t('adminSurvey.confirmDeleteBtn') }}</button><button @click="deleting = ''">{{ $t('common.cancel') }}</button></div></article>
    </section>
    <section v-if="invites.length" class="bg-blue-50 border rounded-xl p-6 space-y-4">
     <div class="flex flex-wrap items-center justify-between gap-3"><h2 class="text-xl font-bold">{{ $t('adminSurvey.publishedTitle') }}</h2><div class="flex flex-wrap gap-4"><button :disabled="busy" class="text-blue-700" @click="run(refresh)">{{ $t('adminSurvey.refresh') }}</button><button :disabled="busy" class="text-blue-700 font-bold" @click="exportData">{{ $t('adminSurvey.export') }}</button></div></div>
     <p>{{ $t('adminSurvey.publishedIntro') }}</p>
     <article v-for="survey in invites" :key="survey.id" class="border-t pt-3 space-y-2">
-     <div class="flex flex-wrap justify-between gap-3"><h3 class="font-semibold">{{ JSON.parse(survey.definition).title }}</h3><button v-if="templates.some(tpl => tpl.id === survey.templateId)" type="button" :disabled="busy" class="text-blue-700 font-medium" @click="edit(templates.find(tpl => tpl.id === survey.templateId))">{{ $t('adminSurvey.editSurvey') }}</button></div>
+     <div class="flex flex-wrap justify-between gap-3"><h3 class="font-semibold">{{ JSON.parse(survey.definition).title }}</h3><button v-if="writes && templates.some(tpl => tpl.id === survey.templateId)" type="button" :disabled="busy" class="text-blue-700 font-medium" @click="edit(templates.find(tpl => tpl.id === survey.templateId))">{{ $t('adminSurvey.editSurvey') }}</button></div>
      <NuxtLink :to="`/admin/resultados/${survey.id}`" class="inline-block text-blue-700 font-semibold underline">{{ $t('adminSurvey.viewResults') }}</NuxtLink>
      <code class="block text-sm break-all select-all">{{ survey.code }}</code>
      <button type="button" class="bg-[#003366] text-white rounded px-4 py-2" @click="copySurveyLink(survey)">{{ copiedSurvey === survey.id ? $t('adminSurvey.linkCopied') : $t('adminSurvey.copyLink') }}</button>
@@ -77,9 +75,8 @@ onMounted(async () => { startDate.value = dateInput(new Date()); endDate.value =
       <input :value="manualLink.url" readonly class="block w-full border rounded p-2 mt-1" @focus="$event.target.select()" @click="$event.target.select()" />
      </label>
      <p>{{ $t('adminSurvey.period', { start: displayDate(survey.startsAt), end: displayDate(new Date(survey.expiresAt).getTime() - 1) }) }} · {{ survey.revoked ? $t('adminSurvey.revoked') : $t('adminSurvey.publishedStatus') }}</p>
-     <button v-if="!survey.revoked" :disabled="busy" class="text-red-700" @click="revoke(survey.id)">{{ $t('adminSurvey.revoke') }}</button>
+     <button v-if="writes && !survey.revoked" :disabled="busy" class="text-red-700" @click="revoke(survey.id)">{{ $t('adminSurvey.revoke') }}</button>
     </article>
    </section>
-  </template>
- </div>
+ </AdminPage>
 </template>

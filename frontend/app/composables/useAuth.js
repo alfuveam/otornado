@@ -36,17 +36,19 @@ export const useAuth = () => {
   }
 
   const isAuthenticated = computed(() => !!token.value)
-  const isAdmin = computed(() => user.value?.role === 3)
-  const isCommunityManager = computed(() => user.value?.role === 2)
-  const canModerate = computed(() => user.value?.role === 3 || user.value?.role === 2)
+  // Acessos da equipe: ver internal/handlers/staff.go no backend.
+  const isStaff = computed(() => !!user.value?.abilities?.length)
+  const can = (area, need = 'read') => {
+    const have = user.value?.areas?.[area]
+    return have === 'write' || (have === 'read' && need === 'read')
+  }
 
   return {
     token,
     user,
     isAuthenticated,
-    isAdmin,
-    isCommunityManager,
-    canModerate,
+    isStaff,
+    can,
     loginWithGoogle,
     logout,
     fetchUser

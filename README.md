@@ -44,7 +44,7 @@ Todo o código e conteúdo produzido com o auxílio das ferramentas de IA foi re
 - **Múltiplos Provedores de IA:** integração com **Google Gemini** (`gemini-3.5-flash`), **OpenAI ChatGPT** (`GPT-4o`) e **Anthropic Claude** (`claude-sonnet-5-5`), com seleção customizável de modelo. A chave de API informada pelo usuário é mantida apenas no `LocalStorage` do navegador.
 - **Modelos da Comunidade e Versionamento:** criação, compartilhamento, busca, histórico de versões (com auditoria) e restauração de versões anteriores de modelos.
 - **Publicação e Consulta Pública:** controle de visibilidade (público / não público), acesso direto por URL e busca de relatórios por título, descrição ou autor.
-- **Painéis de Analista e Administração:** gerenciamento de relatórios, controle de usuários, níveis de acesso e moderação de conteúdo.
+- **Painéis de Analista e Administração:** gerenciamento de relatórios, controle de usuários, acessos da equipe (vários por pessoa, revogáveis) e histórico das alterações com opção de desfazer. Em um banco sem administrador, crie o primeiro dono com `INSERT INTO user_access (user_id, ability) SELECT id, 'owner' FROM users WHERE email = '...';`.
 - **Internacionalização:** suporte a versões em Português, Inglês e Espanhol.
 
 ---

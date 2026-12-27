@@ -8,7 +8,6 @@ export default {
   },
   nav: {
     logoAlt: 'Logo',
-    moderation: 'Moderación',
     dashboard: 'Mi Panel',
     help: 'Ayuda',
     login: 'Entrar',
@@ -343,12 +342,10 @@ export default {
     enableLocal: 'Activar la copia en este navegador'
   },
   adminSurvey: {
-    pageTitle: 'Administrar cuestionarios',
     title: 'Cuestionarios de investigación',
     subtitle: 'Gestione preguntas, acceso compartido y datos de la investigación.',
     participantPage: 'Página del participante',
     loading: 'Cargando…',
-    adminOnly: 'Esta página requiere una cuenta de administrador.',
     likert1: 'Totalmente en desacuerdo',
     likert2: 'En desacuerdo',
     likert3: 'Neutral',
@@ -438,30 +435,126 @@ export default {
     noteText: 'Pregunta abierta: solo la presencia de respuesta, sin análisis de contenido. Base: {submitted} envíos finales; {answered} respondidas; {missing} ausentes.',
     footer: 'Estadística descriptiva. Las versiones no se combinan. Los fingerprints similares no se excluyen automáticamente. La duración es el tiempo entre el consentimiento y el envío, incluidas pausas y reanudaciones; no representa atención activa.'
   },
+  staff: {
+    denied: 'Su cuenta no tiene acceso a esta página.',
+    yours: 'Sus accesos: {list}',
+    nav: {
+      moderation: 'Usuarios y boletines',
+      surveys: 'Cuestionarios',
+      team: 'Equipo',
+      history: 'Historial'
+    },
+    abilities: {
+      owner: {
+        name: 'Dueño',
+        can: 'Todo, incluso nombrar y quitar dueños y administradores.'
+      },
+      admin: {
+        name: 'Administrador',
+        can: 'Todo, excepto cambiar dueños y administradores.'
+      },
+      moderation: {
+        name: 'Moderación y soporte',
+        can: 'Bloqueo de usuarios y boletines.'
+      },
+      content: {
+        name: 'Contenido',
+        can: 'Cuestionarios de investigación y sus resultados.'
+      },
+      auditor: {
+        name: 'Auditor',
+        can: 'Ve todo y el historial, sin cambiar nada.'
+      }
+    },
+    errors: {
+      forbidden: 'Su acceso no permite hacer esto.',
+      admin_self: 'No puede hacer esto con su propia cuenta.',
+      not_found: 'No encontrado.',
+      invalid_request: 'Revise los datos informados.',
+      change_conflict: 'El dato cambió después o ya no existe; no se sobrescribió nada.',
+      change_already_undone: 'Ya se había deshecho.',
+      change_not_undoable: 'Este cambio no se puede deshacer.',
+      unknown: 'No se pudo completar. Inténtelo de nuevo.'
+    },
+    team: {
+      intro: 'Quién administra el sitio. Una persona puede tener varios accesos, y quitar uno se aplica al instante.',
+      give: 'Dar acceso a una cuenta',
+      choose: 'Elegir',
+      accessOf: 'Accesos de {name}',
+      save: 'Guardar accesos',
+      since: 'Desde {date}',
+      change: 'Cambiar accesos',
+      revoke: 'Quitar todos',
+      history: 'Historial ({n})',
+      saved: 'Accesos de {name} guardados.',
+      revoked: '{name} ya no administra el sitio.',
+      confirmRevoke: '¿Quitar todos los accesos de {name}? La cuenta y sus boletines siguen existiendo.',
+      review: '{name} tiene {n} cambio(s) que se pueden deshacer. ¿Quiere revisarlos ahora?'
+    },
+    history: {
+      intro: 'Lo que cambió el equipo. Deshacer devuelve el valor anterior; si alguien cambió el mismo dato después, no se sobrescribe nada y el conflicto aparece aquí.',
+      person: 'Persona',
+      everyone: 'Todas',
+      from: 'Desde',
+      to: 'Hasta',
+      filter: 'Filtrar',
+      undoSelected: 'Deshacer marcados ({n})',
+      undoAll: 'Deshacer todo de {name} en el período',
+      pickPerson: 'Filtre por una persona para deshacer todo lo que hizo.',
+      selectPage: 'Marcar la página',
+      select: 'Marcar {name}',
+      running: 'Deshaciendo…',
+      empty: 'No se encontraron cambios.',
+      values: 'Ver valores',
+      undo: 'Deshacer',
+      undoneBy: 'Deshecho por {name} el {date}',
+      final: 'No se puede deshacer',
+      previous: 'Anterior',
+      next: 'Siguiente',
+      result: '{undone} deshecho(s), {failed} no deshecho(s).',
+      confirm: '¿Deshacer {n} cambio(s)?',
+      confirmAll: '¿Deshacer todos los cambios de {name} en el período elegido, incluso los de otras páginas de la lista?'
+    },
+    actions: {
+      access_set: 'Accesos cambiados',
+      user_block: 'Usuario bloqueado',
+      user_unblock: 'Usuario desbloqueado',
+      report_block: 'Boletín bloqueado',
+      report_unblock: 'Boletín desbloqueado',
+      survey_create: 'Cuestionario creado',
+      survey_update: 'Cuestionario editado',
+      survey_delete: 'Cuestionario eliminado',
+      survey_publish: 'Cuestionario publicado',
+      survey_revoke: 'Invitación revocada',
+      undo: 'Cambio deshecho',
+      redo: 'Cambio rehecho'
+    },
+    fields: {
+      abilities: 'Accesos',
+      is_blocked: 'Bloqueado',
+      block_reason: 'Motivo',
+      hide_pdfs_when_blocked: 'PDFs ocultos',
+      definition: 'Cuestionario',
+      archived: 'Eliminado',
+      starts_at: 'Inicio',
+      expires_at: 'Fin',
+      revoked: 'Revocado'
+    }
+  },
   admin: {
     title: 'Administración',
     panelTitle: 'Panel de Moderación y Administración',
-    panelSubtitle: 'Gestión de permisos de usuarios, bloqueo de cuentas y control de boletines en PDF.',
-    yourLevel: 'Su Nivel: {role}',
-    manageSurveys: 'Gestionar cuestionarios de investigación',
+    panelSubtitle: 'Bloqueo de cuentas y control de boletines en PDF.',
     tabUsers: 'Usuarios ({n})',
     tabReports: 'Boletines / PDFs ({n})',
     userSearch: 'Buscar usuario por nombre o correo electrónico...',
-    allRoles: 'Todos los Roles',
-    roleAdmin: 'Administrador',
-    roleAdminShort: 'Admin',
-    roleCm: 'Community Manager',
-    roleUser: 'Usuario Estándar',
     roleUserShort: 'Usuario',
-    roleUserLong: 'Usuario Estándar (Creador de boletines)',
-    roleCmLong: 'Community Manager (Moderador)',
-    roleAdminLong: 'Administrador (Acceso total)',
     allStatus: 'Todos los Estados',
     active: 'Activos',
     blocked: 'Bloqueados',
     noUsers: 'No se encontraron usuarios con los filtros seleccionados.',
     colUser: 'Usuario',
-    colRole: 'Nivel / Rol',
+    colRole: 'Accesos',
     colStatus: 'Estado',
     colReason: 'Motivo del Bloqueo',
     colActions: 'Acciones',
@@ -474,7 +567,6 @@ export default {
     statusActive: 'Activo',
     blockedHidden: 'Bloqueado (PDFs Ocultos)',
     blockedKept: 'Bloqueado (PDFs Mantenidos)',
-    changeRole: 'Cambiar Rol',
     manageBlock: 'Gestionar Bloqueo',
     reportSearch: 'Buscar por título del boletín o nombre del autor...',
     allReports: 'Todos los Boletines',
@@ -489,10 +581,6 @@ export default {
     blockPdf: 'Bloquear PDF',
     unblockPdf: 'Desbloquear PDF',
     unblock: 'Desbloquear',
-    roleModalTitle: 'Cambiar la Función del Usuario',
-    roleModalText: 'Cambiando el nivel de permiso de {name} ({email}).',
-    selectRole: 'Seleccione el Nuevo Rol:',
-    saveRole: 'Guardar Función',
     blockModalTitle: 'Gestionar el Bloqueo del Usuario',
     userLabel: 'Usuario:',
     selectAction: 'Seleccione el Tipo de Acción:',
@@ -513,7 +601,6 @@ export default {
     currentlyBlocked: 'Este PDF está bloqueado actualmente. Al confirmar, volverá a estar disponible si está marcado como público.',
     errUsers: 'Error al buscar usuarios: {error}',
     errReports: 'Error al buscar boletines: {error}',
-    errRole: 'Error al cambiar el rol: {error}',
     errUserBlock: 'Error al gestionar el bloqueo del usuario: {error}',
     errReportBlock: 'Error al cambiar el bloqueo del boletín: {error}'
   },

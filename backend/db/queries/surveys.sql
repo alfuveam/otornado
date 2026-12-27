@@ -1,10 +1,11 @@
 -- name: ListSurveyTemplates :many
 SELECT * FROM survey_templates
+WHERE NOT archived
 ORDER BY updated_at DESC;
 
 -- name: GetSurveyTemplateForUpdate :one
 SELECT * FROM survey_templates
-WHERE id = $1
+WHERE id = $1 AND NOT archived
 FOR UPDATE;
 
 -- name: CreateSurveyTemplate :one
@@ -17,10 +18,6 @@ UPDATE survey_templates
 SET definition = $2, updated_at = NOW()
 WHERE id = $1
 RETURNING *;
-
--- name: DeleteSurveyTemplate :execrows
-DELETE FROM survey_templates
-WHERE id = $1;
 
 -- name: ListSurveyAccesses :many
 SELECT * FROM survey_accesses

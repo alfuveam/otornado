@@ -63,7 +63,6 @@ func AuthGoogleVerifyHandler(c *fiber.Ctx) error {
 			Name:       googleUser.Name,
 			Email:      googleUser.Email,
 			Password:   "",
-			Role:       int32Ptr(models.RoleUser),
 			Provider:   strPtr("google"),
 			ProviderID: strPtr(googleUser.Sub),
 		})
@@ -105,5 +104,15 @@ func AuthMeHandler(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "User not found"})
 	}
 
-	return c.JSON(userFromDB(row))
+	have, err := database.Queries.ActingAbilities(c.UserContext(), userID)
+	if err != nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to fetch access"})
+	}
+
+	// abilities e areas: o que a pessoa pode na administração; o site mostra só essas páginas.
+	return c.JSON(struct {
+		models.User
+		Abilities []string        `json:"abilities"`
+		Areas     map[area]access `json:"areas"`
+	}{userFromDB(row), have, abilities(have).areas()})
 }

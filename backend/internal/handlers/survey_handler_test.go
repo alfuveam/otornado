@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"otornado-backend/internal/database"
+	sqldb "otornado-backend/internal/db"
 	"otornado-backend/internal/migrations"
 	"otornado-backend/internal/models"
 
@@ -39,7 +40,13 @@ func TestSurveyLifecycle(t *testing.T) {
 	if err = migrations.Up(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
+	var actor models.User
+	if err := pool.QueryRow(ctx, `INSERT INTO users (name, email, password) VALUES ('Pesquisa', $1, 'x') RETURNING id::text`, uuid.NewString()+"@example.com").Scan(&actor.ID); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = pool.Exec(ctx, "DELETE FROM users WHERE id = $1", actor.ID) })
 	app := fiber.New()
+	app.Use(func(c *fiber.Ctx) error { c.Locals("user_model", actor); return c.Next() })
 	app.Post("/invites", CreateSurveyInvites)
 	app.Post("/action", SurveyAction)
 	app.Get("/export", ExportSurvey)
@@ -236,12 +243,18 @@ func TestSurveyLifecycle(t *testing.T) {
 	call("POST", "/action", code, act("open", nil), 403)
 }
 
+type noAbilities struct{ sqldb.Querier }
+
+func (noAbilities) ActingAbilities(context.Context, string) ([]string, error) { return nil, nil }
+
 func TestSurveyAdminRequiresRole(t *testing.T) {
+	previous := database.SetQuerier(noAbilities{})
+	defer database.SetQuerier(previous)
 	app := fiber.New()
 	app.Post("/admin", func(c *fiber.Ctx) error {
-		c.Locals("user_model", models.User{ID: "test", Role: models.RoleUser})
+		c.Locals("user_model", models.User{ID: "test"})
 		return c.Next()
-	}, RequireRoleMiddleware(models.RoleAdmin), CreateSurveyInvites)
+	}, requireStaff(areaSurveys, canWrite), CreateSurveyInvites)
 	res, err := app.Test(httptest.NewRequest("POST", "/admin", nil))
 	if err != nil {
 		t.Fatal(err)

@@ -10,7 +10,12 @@ import (
 )
 
 type Querier interface {
+	// Quem está bloqueado não tem acesso nenhum.
+	ActingAbilities(ctx context.Context, userID string) ([]string, error)
+	ActiveAbilities(ctx context.Context, userID string) ([]string, error)
+	ArchiveSurveyTemplate(ctx context.Context, arg ArchiveSurveyTemplateParams) error
 	ClearEditingTemplateID(ctx context.Context, editingTemplateID *string) error
+	ClearStaffChangeUndone(ctx context.Context, id int64) error
 	CountElNinoIndices(ctx context.Context) (int64, error)
 	CountElNinoNews(ctx context.Context) (int64, error)
 	CountTemplateVersions(ctx context.Context, templateID string) (int64, error)
@@ -29,7 +34,6 @@ type Querier interface {
 	DeleteReport(ctx context.Context, id string) error
 	DeleteReportPagesByReportID(ctx context.Context, reportID string) error
 	DeleteReportPagesNotIn(ctx context.Context, arg DeleteReportPagesNotInParams) error
-	DeleteSurveyTemplate(ctx context.Context, id string) (int64, error)
 	DeleteTemplate(ctx context.Context, id string) error
 	DeleteTemplateVersionsByTemplateID(ctx context.Context, templateID string) error
 	FindTemplateDraft(ctx context.Context, arg FindTemplateDraftParams) (Report, error)
@@ -48,7 +52,10 @@ type Querier interface {
 	GetTemplateVersion(ctx context.Context, arg GetTemplateVersionParams) (TemplateVersion, error)
 	GetUserByID(ctx context.Context, id string) (User, error)
 	GetUserByProvider(ctx context.Context, arg GetUserByProviderParams) (User, error)
+	GrantAbility(ctx context.Context, arg GrantAbilityParams) error
+	InsertStaffChange(ctx context.Context, arg InsertStaffChangeParams) (InsertStaffChangeRow, error)
 	IsReportEditor(ctx context.Context, arg IsReportEditorParams) (int64, error)
+	LastStaffChange(ctx context.Context) (int64, error)
 	ListAdminReports(ctx context.Context) ([]Report, error)
 	ListElNinoIndices(ctx context.Context, limit int32) ([]ElNinoIndex, error)
 	ListElNinoNews(ctx context.Context, arg ListElNinoNewsParams) ([]ElNinoNews, error)
@@ -57,6 +64,7 @@ type Querier interface {
 	ListReportPagesByReportID(ctx context.Context, reportID string) ([]ReportPage, error)
 	ListReportPagesByReportIDs(ctx context.Context, dollar_1 []string) ([]ReportPage, error)
 	ListSourceTemplatesByReportIDs(ctx context.Context, dollar_1 []string) ([]ListSourceTemplatesByReportIDsRow, error)
+	ListStaffChanges(ctx context.Context, arg ListStaffChangesParams) ([]ListStaffChangesRow, error)
 	ListSurveyAccesses(ctx context.Context) ([]SurveyAccess, error)
 	ListSurveyAccessesForExport(ctx context.Context) ([]SurveyAccess, error)
 	ListSurveyEventsForExport(ctx context.Context) ([]SurveyEvent, error)
@@ -67,13 +75,25 @@ type Querier interface {
 	ListTemplateVersions(ctx context.Context, templateID string) ([]TemplateVersion, error)
 	ListTemplates(ctx context.Context, arg ListTemplatesParams) ([]Template, error)
 	ListTemplatesByIDs(ctx context.Context, dollar_1 []string) ([]Template, error)
-	ListUsers(ctx context.Context) ([]User, error)
+	ListUsers(ctx context.Context) ([]ListUsersRow, error)
 	ListUsersByIDs(ctx context.Context, dollar_1 []string) ([]User, error)
+	LockStaffAccess(ctx context.Context) error
+	LockStaffChange(ctx context.Context, id int64) (StaffChange, error)
 	MaxTemplateVersion(ctx context.Context, templateID string) (int32, error)
+	NextStaffChangeToUndo(ctx context.Context, arg NextStaffChangeToUndoParams) (int64, error)
+	RevokeAbility(ctx context.Context, arg RevokeAbilityParams) error
 	RevokeSurveyAccess(ctx context.Context, id string) (int64, error)
 	// Só troca o código depois de resend_before; com as tentativas esgotadas, só depois que ele vencer.
 	SavePasswordRecovery(ctx context.Context, arg SavePasswordRecoveryParams) (int64, error)
+	SetStaffChangeUndone(ctx context.Context, arg SetStaffChangeUndoneParams) error
+	SetSurveyAccessPeriod(ctx context.Context, arg SetSurveyAccessPeriodParams) error
 	SetUserPassword(ctx context.Context, arg SetUserPasswordParams) error
+	SnapshotReportBlock(ctx context.Context, id string) (SnapshotReportBlockRow, error)
+	SnapshotSurveyAccess(ctx context.Context, id string) (SnapshotSurveyAccessRow, error)
+	SnapshotSurveyTemplate(ctx context.Context, id string) (SnapshotSurveyTemplateRow, error)
+	// Leituras do histórico: os campos que a equipe altera, com a linha travada até o fim da transação.
+	SnapshotUserBlock(ctx context.Context, id string) (SnapshotUserBlockRow, error)
+	StaffMembers(ctx context.Context) ([]StaffMembersRow, error)
 	// Conta a tentativa antes de conferir, para que pedidos em paralelo não passem do limite.
 	TryPasswordRecovery(ctx context.Context, arg TryPasswordRecoveryParams) (string, error)
 	UpdateElNinoIndexONI(ctx context.Context, arg UpdateElNinoIndexONIParams) error
@@ -85,7 +105,6 @@ type Querier interface {
 	UpdateTemplate(ctx context.Context, arg UpdateTemplateParams) (Template, error)
 	UpdateTemplateSourceReportID(ctx context.Context, arg UpdateTemplateSourceReportIDParams) error
 	UpdateUserBlockStatus(ctx context.Context, arg UpdateUserBlockStatusParams) (User, error)
-	UpdateUserRole(ctx context.Context, arg UpdateUserRoleParams) (User, error)
 	UpsertReportPage(ctx context.Context, arg UpsertReportPageParams) (ReportPage, error)
 	UpsertSurveyAccess(ctx context.Context, arg UpsertSurveyAccessParams) (SurveyAccess, error)
 }

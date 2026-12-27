@@ -11,7 +11,6 @@ import (
 	"otornado-backend/internal/database"
 	"otornado-backend/internal/handlers"
 	"otornado-backend/internal/migrations"
-	"otornado-backend/internal/models"
 	"otornado-backend/internal/resilience"
 	elninoservice "otornado-backend/internal/services/elnino"
 
@@ -120,26 +119,7 @@ func main() {
 	apiProtected.Put("/reports/:id", handlers.UpdateReportHandler)
 	apiProtected.Delete("/reports/:id", handlers.DeleteReportHandler)
 
-	// Admin / Moderation Routes (Accessible by admin and community_manager)
-	modGroup := apiProtected.Group("/admin", handlers.RequireRoleMiddleware(models.RoleAdmin, models.RoleCommunityManager))
-	modGroup.Get("/users", handlers.GetAdminUsersHandler)
-	modGroup.Patch("/users/:id/block", handlers.BlockUserHandler)
-	modGroup.Get("/reports", handlers.GetAdminReportsHandler)
-	modGroup.Patch("/reports/:id/block", handlers.BlockReportHandler)
-
-	// Admin-only Routes (Only admin can change user roles)
-	adminOnlyGroup := apiProtected.Group("/admin", handlers.RequireRoleMiddleware(models.RoleAdmin))
-	adminOnlyGroup.Patch("/users/:id/role", handlers.UpdateUserRoleHandler)
-	adminOnlyGroup.Get("/survey/templates", handlers.ListSurveyTemplates)
-	adminOnlyGroup.Post("/survey/templates", handlers.SaveSurveyTemplate)
-	adminOnlyGroup.Put("/survey/templates/:id", handlers.SaveSurveyTemplate)
-	adminOnlyGroup.Delete("/survey/templates/:id", handlers.DeleteSurveyTemplate)
-	adminOnlyGroup.Get("/survey/:id/results", handlers.GetSurveyResults)
-	adminOnlyGroup.Get("/survey/access", handlers.ListSurveyAccess)
-	adminOnlyGroup.Post("/survey/invites", handlers.CreateSurveyInvites)
-	adminOnlyGroup.Get("/survey/participants", handlers.ListSurveyParticipants)
-	adminOnlyGroup.Post("/survey/invites/:id/revoke", handlers.RevokeSurveyInvite)
-	adminOnlyGroup.Get("/survey/export", handlers.ExportSurvey)
+	handlers.AdminRoutes(apiProtected.Group("/admin"))
 
 	port := os.Getenv("PORT")
 	if port == "" {

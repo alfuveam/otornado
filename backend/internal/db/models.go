@@ -106,6 +106,23 @@ type ReportPage struct {
 	Language        string    `json:"language"`
 }
 
+type StaffChange struct {
+	ID         int64      `json:"id"`
+	ActorID    *string    `json:"actor_id"`
+	ActorName  string     `json:"actor_name"`
+	Action     string     `json:"action"`
+	Entity     string     `json:"entity"`
+	EntityID   string     `json:"entity_id"`
+	Label      string     `json:"label"`
+	BeforeData []byte     `json:"before_data"`
+	AfterData  []byte     `json:"after_data"`
+	CanUndo    bool       `json:"can_undo"`
+	UndoOf     *int64     `json:"undo_of"`
+	UndoneAt   *time.Time `json:"undone_at"`
+	UndoneBy   *string    `json:"undone_by"`
+	CreatedAt  time.Time  `json:"created_at"`
+}
+
 type SurveyAccess struct {
 	ID         string     `json:"id"`
 	TemplateID string     `json:"template_id"`
@@ -149,6 +166,7 @@ type SurveyTemplate struct {
 	Definition []byte     `json:"definition"`
 	CreatedAt  *time.Time `json:"created_at"`
 	UpdatedAt  *time.Time `json:"updated_at"`
+	Archived   bool       `json:"archived"`
 }
 
 type Template struct {
@@ -202,4 +220,14 @@ type User struct {
 	BlockReason         *string    `json:"block_reason"`
 	HidePdfsWhenBlocked *bool      `json:"hide_pdfs_when_blocked"`
 	PasswordChangedAt   *time.Time `json:"password_changed_at"`
+}
+
+type UserAccess struct {
+	ID        int64      `json:"id"`
+	UserID    string     `json:"user_id"`
+	Ability   string     `json:"ability"`
+	GrantedBy *string    `json:"granted_by"`
+	GrantedAt time.Time  `json:"granted_at"`
+	RevokedBy *string    `json:"revoked_by"`
+	RevokedAt *time.Time `json:"revoked_at"`
 }

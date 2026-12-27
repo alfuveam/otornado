@@ -75,11 +75,14 @@ func CreateSurveyInvites(c *fiber.Ctx) error {
 	}
 	ctx := c.UserContext()
 	var access models.SurveyAccess
+	ch := change{actor: actorID(c), action: "survey.publish", entity: "survey_access"}
 	err = database.WithTx(ctx, func(q *sqldb.Queries) error {
 		template, err := q.GetSurveyTemplateForUpdate(ctx, req.TemplateID)
 		if err != nil {
 			return fiber.NewError(404, "Questionário não encontrado.")
 		}
+		// Um convite novo entra no histórico como revogado antes: desfazer a publicação o revoga.
+		before := toFields(map[string]any{"revoked": true})
 		existing, err := q.GetSurveyAccessByTemplateIDForUpdate(ctx, template.ID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			bytes := make([]byte, 24)
@@ -97,6 +100,9 @@ func CreateSurveyInvites(c *fiber.Ctx) error {
 			return err
 		} else {
 			access = surveyAccessFromDB(existing)
+			if before, _, err = snapshot(ctx, q, ch.entity, access.ID); err != nil {
+				return err
+			}
 		}
 		access.StartsAt = &starts
 		access.ExpiresAt = expires
@@ -115,7 +121,8 @@ func CreateSurveyInvites(c *fiber.Ctx) error {
 			return err
 		}
 		access = surveyAccessFromDB(saved)
-		return nil
+		ch.id = access.ID
+		return ch.recordSince(ctx, q, before)
 	})
 	if err != nil {
 		var fe *fiber.Error
@@ -124,6 +131,7 @@ func CreateSurveyInvites(c *fiber.Ctx) error {
 		}
 		return fiber.ErrInternalServerError
 	}
+	ch.log()
 	c.Set("Cache-Control", "no-store")
 	return c.Status(201).JSON(accessDetails(access))
 }
@@ -155,12 +163,16 @@ func ListSurveyParticipants(c *fiber.Ctx) error {
 	return c.JSON(p)
 }
 func RevokeSurveyInvite(c *fiber.Ctx) error {
-	affected, err := database.Queries.RevokeSurveyAccess(c.UserContext(), c.Params("id"))
+	ctx, id := c.UserContext(), c.Params("id")
+	err := staffChange(ctx, change{actor: actorID(c), action: "survey.revoke", entity: "survey_access", id: id}, func(q *sqldb.Queries) error {
+		_, err := q.RevokeSurveyAccess(ctx, id)
+		return err
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return fiber.ErrNotFound
+	}
 	if err != nil {
 		return fiber.NewError(500, "Falha ao revogar convite.")
-	}
-	if affected == 0 {
-		return fiber.ErrNotFound
 	}
 	return c.SendStatus(204)
 }
@@ -437,38 +449,39 @@ func SaveSurveyTemplate(c *fiber.Ctx) error {
 	b, _ := json.Marshal(d)
 	ctx := c.UserContext()
 	var row models.SurveyTemplate
+	ch := change{actor: actorID(c), action: "survey.create", entity: "survey", id: c.Params("id")}
 	err := database.WithTx(ctx, func(q *sqldb.Queries) error {
-		if id := c.Params("id"); id != "" {
-			if _, err := q.GetSurveyTemplateForUpdate(ctx, id); err != nil {
-				return fiber.ErrNotFound
-			}
-			// Update the published definition atomically; participant snapshots stay immutable.
-			if err := q.UpdateSurveyAccessDefinitionByTemplateID(ctx, sqldb.UpdateSurveyAccessDefinitionByTemplateIDParams{
-				TemplateID: id,
-				Definition: b,
-				Version:    strPtr(surveyHash(string(b))),
-			}); err != nil {
-				return err
-			}
-			updated, err := q.UpdateSurveyTemplate(ctx, sqldb.UpdateSurveyTemplateParams{
-				ID:         id,
-				Definition: b,
-			})
+		if ch.id == "" {
+			ch.id = uuid.NewString()
+			created, err := q.CreateSurveyTemplate(ctx, sqldb.CreateSurveyTemplateParams{ID: ch.id, Definition: b})
 			if err != nil {
 				return err
 			}
-			row = surveyTemplateFromDB(updated)
-			return nil
+			row = surveyTemplateFromDB(created)
+			return ch.recordSince(ctx, q, toFields(map[string]any{"archived": true}))
 		}
-		created, err := q.CreateSurveyTemplate(ctx, sqldb.CreateSurveyTemplateParams{
-			ID:         uuid.NewString(),
-			Definition: b,
-		})
+		ch.action = "survey.update"
+		if _, err := q.GetSurveyTemplateForUpdate(ctx, ch.id); err != nil {
+			return fiber.ErrNotFound
+		}
+		before, _, err := snapshot(ctx, q, ch.entity, ch.id)
 		if err != nil {
 			return err
 		}
-		row = surveyTemplateFromDB(created)
-		return nil
+		// Update the published definition atomically; participant snapshots stay immutable.
+		if err := q.UpdateSurveyAccessDefinitionByTemplateID(ctx, sqldb.UpdateSurveyAccessDefinitionByTemplateIDParams{
+			TemplateID: ch.id,
+			Definition: b,
+			Version:    strPtr(surveyHash(string(b))),
+		}); err != nil {
+			return err
+		}
+		updated, err := q.UpdateSurveyTemplate(ctx, sqldb.UpdateSurveyTemplateParams{ID: ch.id, Definition: b})
+		if err != nil {
+			return err
+		}
+		row = surveyTemplateFromDB(updated)
+		return ch.recordSince(ctx, q, before)
 	})
 	if err != nil {
 		var fe *fiber.Error
@@ -477,16 +490,23 @@ func SaveSurveyTemplate(c *fiber.Ctx) error {
 		}
 		return fiber.ErrInternalServerError
 	}
-
+	ch.log()
 	return c.JSON(row)
 }
+
 func DeleteSurveyTemplate(c *fiber.Ctx) error {
-	affected, err := database.Queries.DeleteSurveyTemplate(c.UserContext(), c.Params("id"))
+	ctx, id := c.UserContext(), c.Params("id")
+	err := staffChange(ctx, change{actor: actorID(c), action: "survey.delete", entity: "survey", id: id}, func(q *sqldb.Queries) error {
+		if _, err := q.GetSurveyTemplateForUpdate(ctx, id); err != nil {
+			return err
+		}
+		return q.ArchiveSurveyTemplate(ctx, sqldb.ArchiveSurveyTemplateParams{ID: id, Archived: true})
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return fiber.ErrNotFound
+	}
 	if err != nil {
 		return fiber.ErrInternalServerError
-	}
-	if affected == 0 {
-		return fiber.ErrNotFound
 	}
 	return c.SendStatus(204)
 }

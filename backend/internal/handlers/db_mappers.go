@@ -85,7 +85,6 @@ func userFromDB(u sqldb.User) models.User {
 		Name:                u.Name,
 		Email:               u.Email,
 		Password:            u.Password,
-		Role:                int32Val(u.Role, models.RoleUser),
 		Provider:            strVal(u.Provider),
 		ProviderID:          strVal(u.ProviderID),
 		IsBlocked:           boolVal(u.IsBlocked),
