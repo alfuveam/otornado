@@ -86,12 +86,10 @@ func main() {
 	app.Get("/v1/reports/:id", handlers.GetReportByIDHandler)
 	app.Get("/v1/templates", pub, handlers.GetTemplatesHandler)
 	app.Get("/v1/templates/:id", pub, handlers.GetTemplateHandler)
-	app.Post("/v1/improve", handlers.ImproveContentHandler)
 
 	// Public El Niño & ENOS Routes
 	app.Get("/v1/elnino/status", pub, handlers.GetElNinoStatusHandler)
 	app.Get("/v1/elnino/news", pub, handlers.GetElNinoNewsHandler)
-	app.Post("/v1/elnino/sync", handlers.SyncElNinoHandler)
 
 	app.Post("/v1/survey/action", limiter.New(limiter.Config{Max: 180, Expiration: time.Minute}), handlers.SurveyAction)
 
@@ -116,6 +114,8 @@ func main() {
 	apiProtected.Post("/templates/:id/versions/:version/restore", handlers.RestoreTemplateVersionHandler)
 
 	apiProtected.Post("/generate", handlers.GenerateReportHandler)
+	apiProtected.Post("/improve", handlers.ImproveContentHandler)
+	apiProtected.Post("/elnino/sync", handlers.SyncElNinoHandler)
 	apiProtected.Post("/reports", handlers.SaveReportHandler)
 	apiProtected.Put("/reports/:id", handlers.UpdateReportHandler)
 	apiProtected.Delete("/reports/:id", handlers.DeleteReportHandler)

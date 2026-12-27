@@ -110,6 +110,8 @@
 <script setup>
 import { ref, onMounted, onUnmounted } from 'vue'
 
+const { token } = useAuth()
+
 const props = defineProps({
   skills: {
     type: Array,
@@ -264,6 +266,7 @@ const improveContent = async () => {
     const response = await $fetch('/improve', {
       baseURL: baseURL,
       method: 'POST',
+      headers: { Authorization: `Bearer ${token.value}` },
       body: {
         text: selectedText.value,
         prompt: prompt.value,

@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"errors"
 
 	"otornado-backend/internal/database"
@@ -106,7 +107,34 @@ func GetAdminReportsHandler(c *fiber.Ctx) error {
 	if err := hydrateReports(ctx, reports, false); err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Erro ao buscar relatórios"})
 	}
+	if err := fillAuthorEmails(ctx, reports); err != nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Erro ao buscar relatórios"})
+	}
 	return c.JSON(reports)
+}
+
+// fillAuthorEmails põe o e-mail do autor em cada relatório. Só a administração recebe esse dado.
+func fillAuthorEmails(ctx context.Context, reports []models.Report) error {
+	ids := make([]string, 0, len(reports))
+	for _, r := range reports {
+		ids = append(ids, r.CreatedByID)
+	}
+	ids = uniqueNonEmpty(ids)
+	if len(ids) == 0 {
+		return nil
+	}
+	users, err := database.Queries.ListUsersByIDs(ctx, ids)
+	if err != nil {
+		return err
+	}
+	emails := make(map[string]string, len(users))
+	for _, u := range users {
+		emails[u.ID] = u.Email
+	}
+	for i := range reports {
+		reports[i].CreatedBy.Email = emails[reports[i].CreatedByID]
+	}
+	return nil
 }
 
 // BlockReportHandler blocks or unblocks a specific report/PDF

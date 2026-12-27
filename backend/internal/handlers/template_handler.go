@@ -164,7 +164,7 @@ func CreateTemplateHandler(c *fiber.Ctx) error {
 	}
 
 	if uRow, err := database.Queries.GetUserByID(ctx, template.CreatedByID); err == nil {
-		template.CreatedBy = userFromDB(uRow)
+		template.CreatedBy = authorFromDB(uRow)
 	}
 	return c.Status(fiber.StatusCreated).JSON(template)
 }
@@ -456,7 +456,7 @@ func UpdateTemplateHandler(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Não foi possível atualizar o modelo"})
 	}
 	if uRow, err := database.Queries.GetUserByID(ctx, template.CreatedByID); err == nil {
-		template.CreatedBy = userFromDB(uRow)
+		template.CreatedBy = authorFromDB(uRow)
 	}
 	return c.JSON(fiber.Map{"template": template, "changed": changed})
 }
@@ -470,7 +470,7 @@ func GetTemplateHandler(c *fiber.Ctx) error {
 	}
 	template := templateFromDB(row)
 	if uRow, err := database.Queries.GetUserByID(ctx, template.CreatedByID); err == nil {
-		template.CreatedBy = userFromDB(uRow)
+		template.CreatedBy = authorFromDB(uRow)
 	}
 	models.PageLanguages(template.Pages, templateLanguage(&template))
 	return c.JSON(template)
@@ -732,7 +732,7 @@ func RestoreTemplateVersionHandler(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Não foi possível restaurar a versão"})
 	}
 	if uRow, err := database.Queries.GetUserByID(ctx, template.CreatedByID); err == nil {
-		template.CreatedBy = userFromDB(uRow)
+		template.CreatedBy = authorFromDB(uRow)
 	}
 	return c.JSON(template)
 }
