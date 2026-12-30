@@ -44,7 +44,7 @@ func GetTemplatesHandler(c *fiber.Ctx) error {
 		Q:            qParam,
 	})
 	if err != nil {
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Não foi possível buscar os modelos"})
+		return serverError(c, err, "Não foi possível buscar os modelos")
 	}
 	templates := make([]models.Template, len(rows))
 	for i, row := range rows {
@@ -52,7 +52,7 @@ func GetTemplatesHandler(c *fiber.Ctx) error {
 		models.PageLanguages(templates[i].Pages, templateLanguage(&templates[i]))
 	}
 	if err := hydrateTemplates(ctx, templates); err != nil {
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Não foi possível buscar os modelos"})
+		return serverError(c, err, "Não foi possível buscar os modelos")
 	}
 	return c.JSON(templates)
 }
@@ -75,7 +75,7 @@ func CreateTemplateHandler(c *fiber.Ctx) error {
 	}
 	reports := []models.Report{reportFromDB(rRow)}
 	if err := hydrateReports(ctx, reports, true); err != nil {
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Não foi possível carregar o relatório"})
+		return serverError(c, err, "Não foi possível carregar o relatório")
 	}
 	report := reports[0]
 	if report.CreatedByID != userID {
@@ -160,7 +160,7 @@ func CreateTemplateHandler(c *fiber.Ctx) error {
 		v := newTemplateVersion(&template, "Versão inicial", userID)
 		return insertTemplateVersion(ctx, q, v)
 	}); err != nil {
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Não foi possível salvar o modelo"})
+		return serverError(c, err, "Não foi possível salvar o modelo")
 	}
 
 	if uRow, err := database.Queries.GetUserByID(ctx, template.CreatedByID); err == nil {
@@ -222,7 +222,7 @@ func UseTemplateHandler(c *fiber.Ctx) error {
 		}
 		return nil
 	}); err != nil {
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Não foi possível criar o relatório a partir do modelo"})
+		return serverError(c, err, "Não foi possível criar o relatório a partir do modelo")
 	}
 	return c.Status(fiber.StatusCreated).JSON(report)
 }
@@ -387,7 +387,7 @@ func UpdateTemplateHandler(c *fiber.Ctx) error {
 		}
 		pageRows, err := database.Queries.ListReportPagesByReportID(ctx, report.ID)
 		if err != nil {
-			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Não foi possível atualizar o modelo"})
+			return serverError(c, err, "Não foi possível atualizar o modelo")
 		}
 		report.Pages = make([]models.ReportPage, len(pageRows))
 		for i, p := range pageRows {
@@ -453,7 +453,7 @@ func UpdateTemplateHandler(c *fiber.Ctx) error {
 		}
 		return nil
 	}); err != nil {
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Não foi possível atualizar o modelo"})
+		return serverError(c, err, "Não foi possível atualizar o modelo")
 	}
 	if uRow, err := database.Queries.GetUserByID(ctx, template.CreatedByID); err == nil {
 		template.CreatedBy = userFromDB(uRow)
@@ -571,7 +571,7 @@ func EditTemplateHandler(c *fiber.Ctx) error {
 			SourceReportID: optUUIDPtr(draft.ID),
 		})
 	}); err != nil {
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Não foi possível abrir o modelo no editor"})
+		return serverError(c, err, "Não foi possível abrir o modelo no editor")
 	}
 	return c.JSON(fiber.Map{"reportId": draftID})
 }
@@ -596,11 +596,11 @@ func ListTemplateVersionsHandler(c *fiber.Ctx) error {
 		return err
 	}
 	if err := ensureBaselineVersion(ctx, database.Queries, template); err != nil {
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Não foi possível carregar o histórico"})
+		return serverError(c, err, "Não foi possível carregar o histórico")
 	}
 	rows, err := database.Queries.ListTemplateVersions(ctx, template.ID)
 	if err != nil {
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Não foi possível carregar o histórico"})
+		return serverError(c, err, "Não foi possível carregar o histórico")
 	}
 	versions := make([]models.TemplateVersion, len(rows))
 	userIDs := make([]string, 0, len(rows))
@@ -674,7 +674,7 @@ func RestoreTemplateVersionHandler(c *fiber.Ctx) error {
 		return err
 	}
 	if err := ensureBaselineVersion(ctx, database.Queries, template); err != nil {
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Não foi possível restaurar a versão"})
+		return serverError(c, err, "Não foi possível restaurar a versão")
 	}
 	version, err := loadTemplateVersion(c, template.ID)
 	if version == nil {
@@ -729,7 +729,7 @@ func RestoreTemplateVersionHandler(c *fiber.Ctx) error {
 		}
 		return replaceDraftContent(ctx, q, draft, template)
 	}); err != nil {
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Não foi possível restaurar a versão"})
+		return serverError(c, err, "Não foi possível restaurar a versão")
 	}
 	if uRow, err := database.Queries.GetUserByID(ctx, template.CreatedByID); err == nil {
 		template.CreatedBy = userFromDB(uRow)
@@ -753,7 +753,7 @@ func DeleteTemplateHandler(c *fiber.Ctx) error {
 		}
 		return q.DeleteTemplate(ctx, template.ID)
 	}); err != nil {
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Não foi possível excluir o modelo"})
+		return serverError(c, err, "Não foi possível excluir o modelo")
 	}
 	return c.SendStatus(fiber.StatusNoContent)
 }
