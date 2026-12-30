@@ -121,7 +121,7 @@ func SaveReportHandler(c *fiber.Ctx) error {
 		}
 		return nil
 	}); err != nil {
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to save report"})
+		return serverError(c, err, "Failed to save report")
 	}
 
 	return c.JSON(saved)
@@ -142,14 +142,14 @@ func GetPublicReportsHandler(c *fiber.Ctx) error {
 	ctx := c.UserContext()
 	rows, err := database.Queries.ListPublicReports(ctx, buildSearchNeedle(c.Query("q")))
 	if err != nil {
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to fetch reports"})
+		return serverError(c, err, "Failed to fetch reports")
 	}
 	reports := make([]models.Report, len(rows))
 	for i, row := range rows {
 		reports[i] = reportFromDB(row)
 	}
 	if err := hydrateReports(ctx, reports, false); err != nil {
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to fetch reports"})
+		return serverError(c, err, "Failed to fetch reports")
 	}
 
 	return c.JSON(reports)
@@ -167,7 +167,7 @@ func GetReportByIDHandler(c *fiber.Ctx) error {
 	}
 	reports := []models.Report{reportFromDB(row)}
 	if err := hydrateReports(ctx, reports, true); err != nil {
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to fetch report"})
+		return serverError(c, err, "Failed to fetch report")
 	}
 	report := reports[0]
 
@@ -220,14 +220,14 @@ func GetMyReportsHandler(c *fiber.Ctx) error {
 
 	rows, err := database.Queries.ListMyReports(ctx, optUUIDPtr(userID))
 	if err != nil {
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to fetch reports"})
+		return serverError(c, err, "Failed to fetch reports")
 	}
 	reports := make([]models.Report, len(rows))
 	for i, row := range rows {
 		reports[i] = reportFromDB(row)
 	}
 	if err := hydrateReports(ctx, reports, true); err != nil {
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to fetch reports"})
+		return serverError(c, err, "Failed to fetch reports")
 	}
 
 	// A source document is a model; TemplateID only identifies a copy's origin.
@@ -246,7 +246,7 @@ func GetMyReportsHandler(c *fiber.Ctx) error {
 	if len(reportIDs) > 0 {
 		srcRows, err := database.Queries.ListSourceTemplatesByReportIDs(ctx, reportIDs)
 		if err != nil {
-			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to fetch report types"})
+			return serverError(c, err, "Failed to fetch report types")
 		}
 		sources = make([]sourceTemplate, len(srcRows))
 		for i, s := range srcRows {
@@ -406,7 +406,7 @@ func UpdateReportHandler(c *fiber.Ctx) error {
 		}
 		return nil
 	}); err != nil {
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to update report"})
+		return serverError(c, err, "Failed to update report")
 	}
 
 	// Reload pages so the response includes generated UUIDs
@@ -436,7 +436,7 @@ func DeleteReportHandler(c *fiber.Ctx) error {
 	}
 
 	if err := database.Queries.DeleteReport(ctx, reportID); err != nil {
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to delete report"})
+		return serverError(c, err, "Failed to delete report")
 	}
 
 	return c.SendStatus(fiber.StatusNoContent)
