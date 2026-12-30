@@ -5,7 +5,7 @@ export default defineEventHandler(async (event) => {
     'content-type': 'text/plain; charset=utf-8',
     'cache-control': list ? 'public, max-age=300' : 'no-store',
   })
-  const items = (list || []).map((item) => `- [${item.title}](${SITE}/report/${encodeURIComponent(item.id)}): ${item.lastmod.slice(0, 10)}`)
+  const items = (list || []).map((item) => `- [${item.title}](${SITE}/report/${encodeURIComponent(item.id)}.md): ${item.lastmod.slice(0, 10)}`)
   return `# O tornado
 
 > Plataforma brasileira para escrever, padronizar e publicar relatórios de levantamento de danos após tornados, com apoio de inteligência artificial.
@@ -18,7 +18,7 @@ export default defineEventHandler(async (event) => {
 
 ## Páginas
 
-- [Como usar](${SITE}/ajuda): da criação da conta ao relatório publicado
+- [Como usar](${SITE}/ajuda.md): da criação da conta ao relatório publicado
 ${items.length ? `\n## Relatórios públicos\n\n${items.join('\n')}\n` : ''}
 ## Optional
 
